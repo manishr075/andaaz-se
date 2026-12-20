@@ -1,115 +1,66 @@
-export type ExecutionMode = 'demo' | 'local-strands' | 'aws-live';
 export type MediaType = 'video' | 'audio' | 'text';
-export type CueStatus = 'aligned' | 'needs-check' | 'family-verified';
-export type CueSource = 'audio' | 'gesture-inferred' | 'both' | 'human-verified';
-
 export interface Ingredient {
-  id: string;
   name: string;
-  hindiName: string;
-  baseGramsOrMl: number;
+  baseGramsOrMl: number | null;
   unit: string;
-  displayApprox: string;
-  vaguePhrase?: string;
-  note: string;
 }
-
-export interface AmbiguityCue {
+export interface Cue {
   id: string;
   stageId: string;
   timestampSec: number;
-  endSec: number;
-  spokenHindi: string;
-  spokenEnglish: string;
   vaguePhrase: string;
-  issueType: 'unmeasured-quantity' | 'visual-doneness' | 'aroma-cue' | 'heat-control' | 'gesture-missed';
-  visualEvidence: string;
+  issueType: string;
   beginnerTranslation: string;
   estimatedMeasure: string;
-  confidence: number;
-  source: CueSource;
-  status: CueStatus;
-  frameUrl: string;
-  previousFrameUrl?: string;
-  humanNote?: string;
+  humanNote: string;
+  status: 'needs-check' | 'family-verified';
 }
-
-export interface RecipeStage {
+export interface Stage {
   id: string;
   index: number;
-  code: string;
-  title: string;
-  shortTitle: string;
   startSec: number;
   endSec: number;
-  durationLabel: string;
-  flameLevel: 'Prep' | 'Low' | 'Medium-Low' | 'Medium' | 'Finish';
-  heatPercent: number;
-  keyVisualCheck: string;
-  dontSkipWarning: string;
-  transcriptExcerpt: string;
+  estimatedTime: boolean;
   frameUrl: string;
-  completed?: boolean;
-  cueIds: string[];
+  frameTime: number | null;
+  pickedByCook?: boolean;
+  completed: boolean;
+  transcriptExcerpt: string;
 }
-
-export interface TraceEvent {
-  id: string;
-  step: string;
-  agent: 'Transcribe' | 'FrameAligner' | 'StrandsAgent' | 'PolicyCheck' | 'HumanLoop' | 'S3' | 'DynamoDB' | 'Polly';
-  detail: string;
-  timestamp: string;
-  status: 'ok' | 'warn' | 'demo';
-  latencyMs: number;
-}
-
-export interface RecipeSession {
+export interface Summary {
   id: string;
   title: string;
-  subtitle: string;
   cookName: string;
-  recordedFor: string;
-  city: string;
-  mediaType?: MediaType;
+  mediaType: MediaType;
+  revision: number;
+  createdAt: string;
+  stepCount: number;
+  openCues: number;
+  thumbnail: string;
+}
+export interface Recipe extends Omit<Summary, 'stepCount' | 'openCues' | 'thumbnail'> {
+  language: string;
   baseServings: number;
-  totalPrepLabel: string;
   videoDurationSec: number;
   videoUrl: string;
-  audioUrl?: string;
-  language: string;
-  isDemoData: boolean;
-  dataLabel: string;
-  createdAt: string;
-  executionMode: ExecutionMode;
+  audioUrl: string;
   ingredients: Ingredient[];
-  stages: RecipeStage[];
-  cues: AmbiguityCue[];
+  stages: Stage[];
+  cues: Cue[];
   waveformPeaks: number[];
-  trace: TraceEvent[];
-  awsContext: {
-    s3Bucket?: string;
-    s3Key?: string;
-    transcribeJobName?: string;
-    dynamoTable?: string;
-    region: string;
-    strandsModel: string;
-  };
+  trace: { step: string; detail: string; latencyMs: number }[];
+  reviewQuestion: string;
 }
-
-export interface AwsStatus {
-  backendConnected: boolean;
-  mode: ExecutionMode;
-  strandsInstalled: boolean;
-  strandsVersion: string;
-  bedrockConfigured: boolean;
-  awsCredentialsPresent: boolean;
-  localstackDetected: boolean;
-  s3Bucket: string;
-  dynamoTable: string;
-  region: string;
-  pollyAvailable: boolean;
+export interface Status {
+  mode: 'aws-live' | 'local-strands' | 'localstack';
+  accessRequired: boolean;
+  storage: string;
+  s3Enabled: boolean;
   transcribeAvailable: boolean;
-  disclaimer: string;
+  bedrockConfigured: boolean;
+  pollyAvailable: boolean;
+  region: string;
+  strandsVersion: string;
 }
-
-export type AppRoute = 'home' | 'workspace' | 'create' | 'card' | 'architecture' | 'demo-kit';
+export type Navigate = (dest: string, replace?: boolean) => void;
+export type Update = (endpoint: string, body?: unknown) => Promise<void>;

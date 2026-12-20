@@ -2,318 +2,296 @@ from __future__ import annotations
 
 import importlib.metadata
 import re
+import secrets
 import uuid
-from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Literal
 
-from fastapi import FastAPI, File, HTTPException, Response, UploadFile
+from botocore.exceptions import BotoCoreError, ClientError
+from fastapi import Depends, FastAPI, Header, HTTPException, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from mangum import Mangum
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from .aws_services import (
-    MEDIA_DIR,
-    create_presigned_upload,
-    get_s3_presigned_get,
-    get_transcribe_job_result,
-    start_transcribe_job,
-    store,
-    synthesize_polly_mp3,
-    upload_file_to_s3,
+    MAX_UPLOAD_BYTES, MEDIA_DIR, SAFE_NAME, create_presigned_upload, get_transcribe_job_result,
+    media_name, playback, start_transcribe_job, store, synthesize_polly_mp3,
 )
-from .config import settings
+from .config import BASE_DIR, IS_LAMBDA, settings
 from .strands_pipeline import run_strands_analysis, scale_recipe_ingredients
 
-app = FastAPI(
-    title="Andaaz Se API",
-    version="1.0.0",
-    description="AWS Strands Agents + Transcribe + S3 + DynamoDB + Polly backend for WinterHacks 2026.",
-)
 
-origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()] or ["*"]
+def require_access(authorization: str = Header(default="")):
+    if settings.access_key and not secrets.compare_digest(
+        authorization.encode(), f"Bearer {settings.access_key}".encode()
+    ):
+        raise HTTPException(401, "Enter the access key for this kitchen.")
+
+
+app = FastAPI(title="Andaaz Se", version="2.0.0", dependencies=[Depends(require_access)])
 app.add_middleware(
-    CORSMiddleware,
-    allow_origins=origins,
-    allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    CORSMiddleware, allow_origins=[s.strip() for s in settings.cors_origins.split(",") if s.strip()],
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"], allow_headers=["Authorization", "Content-Type", "If-Match"],
 )
 
 
-ALLOWED_MEDIA_EXTS = {".mp4", ".webm", ".mov", ".m4v", ".mp3", ".wav", ".m4a", ".ogg", ".opus", ".aac", ".jpg", ".jpeg", ".png", ".webp"}
-MAX_UPLOAD_BYTES = 80 * 1024 * 1024  # 80 MB local cap
-SAFE_NAME_RE = re.compile(r"^[a-f0-9]{12}\.[a-z0-9]{2,5}$")
+@app.exception_handler(ClientError)
+@app.exception_handler(BotoCoreError)
+@app.exception_handler(OSError)
+@app.exception_handler(ValueError)
+async def service_error(_request, exc):
+    if isinstance(exc, ClientError) and exc.response["Error"]["Code"] == "ConditionalCheckFailedException":
+        return JSONResponse({"detail": "This recipe changed. Reopen it before saving."}, 409)
+    return JSONResponse({"detail": "Storage or cloud service unavailable. Check the server configuration and retry."}, 503)
 
 
-class AnalyzeRequest(BaseModel):
-    title: str = Field(..., min_length=1, max_length=120)
-    cookName: str = "Dadi"
-    transcriptText: str = Field(..., min_length=3, max_length=12000)
-    durationSec: float = Field(default=60.0, ge=3.0, le=3600.0)
-    frameUrls: list[str] = Field(default_factory=list, max_length=12)
-    language: str = "Hinglish (hi-IN / en-IN)"
+class Payload(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, allow_inf_nan=False)
+
+
+Photo = Annotated[str, StringConstraints(max_length=150_000, pattern=r"^data:image/(jpeg|png|webp);base64,[a-zA-Z0-9+/]+=*$")]
+Revision = Annotated[int | None, Header(alias="If-Match")]
+
+
+class AnalyzeRequest(Payload):
+    title: str = Field(min_length=1, max_length=120)
+    cookName: str = Field(default="", max_length=80)
+    transcriptText: str = Field(min_length=1, max_length=12000)
+    durationSec: float = Field(default=60, gt=0, le=3600)
+    frameUrls: list[Photo] = Field(default_factory=list, max_length=6)
+    language: str = Field(default="Hinglish", max_length=50)
     servings: int = Field(default=4, ge=1, le=30)
-    videoUrl: str = ""
-    audioUrl: str = ""
-    mediaType: Literal["video", "audio", "text"] = "video"
-    waveformPeaks: list[float] = Field(default_factory=list, max_length=100)
+    videoUrl: str = Field(default="", max_length=512)
+    audioUrl: str = Field(default="", max_length=512)
+    mediaType: Literal["video", "audio", "text"] = "text"
+    waveformPeaks: list[Annotated[float, Field(ge=0, le=1)]] = Field(default_factory=list, max_length=100)
 
 
-class StagePhotoRequest(BaseModel):
-    frameUrl: str = Field(..., min_length=10)
+class StagePhotoRequest(Payload):
+    frameUrl: Photo
+    frameTime: float | None = Field(default=None, ge=0)
 
 
-class VerifyCueRequest(BaseModel):
-    estimatedMeasure: str | None = None
-    beginnerTranslation: str | None = None
-    humanNote: str | None = None
-    status: str = "family-verified"
+class VerifyCueRequest(Payload):
+    estimatedMeasure: str = Field(min_length=1, max_length=120)
+    beginnerTranslation: str | None = Field(default=None, max_length=600)
+    humanNote: str = Field(default="", max_length=400)
+    status: Literal["family-verified", "needs-check"] = "family-verified"
+    ingredientIndex: int | None = Field(default=None, ge=0)
+    amount: float | None = Field(default=None, gt=0, le=1e7)
+    unit: str = Field(default="", max_length=24)
 
 
-class ScaleRequest(BaseModel):
-    servings: int = Field(..., ge=1, le=40)
+class Ingredient(Payload):
+    name: str = Field(min_length=1, max_length=80)
+    baseGramsOrMl: float | None = Field(default=None, gt=0, le=1e7)
+    unit: str = Field(default="", max_length=24)
 
 
-class UploadUrlRequest(BaseModel):
-    filename: str
-    contentType: str = "video/mp4"
+class IngredientRequest(Payload):
+    ingredients: list[Ingredient] = Field(max_length=100)
 
 
-class TranscribeStartRequest(BaseModel):
-    s3Uri: str
-    languageCode: str = "auto"
+class ScaleRequest(Payload):
+    servings: int = Field(ge=1, le=40)
 
 
-class PollyRequest(BaseModel):
-    text: str = Field(..., min_length=1, max_length=900)
+class UploadUrlRequest(Payload):
+    filename: str = Field(max_length=256)
+    contentType: str = Field(max_length=120)
+    size: int = Field(gt=0, le=MAX_UPLOAD_BYTES)
+
+
+class TranscribeStartRequest(Payload):
+    s3Uri: str = Field(max_length=512)
+    languageCode: Literal["hi-IN", "en-IN", "auto"] = "auto"
+
+
+class PollyRequest(Payload):
+    text: str = Field(min_length=1, max_length=900)
 
 
 @app.get("/api/health")
-def health() -> dict[str, Any]:
+def health():
     return {"ok": True, "service": "andaaz-se", "storage": store.backend_name}
 
 
 @app.get("/api/aws/status")
-def aws_status() -> dict[str, Any]:
-    mode = settings.effective_mode
-    live_cloud = mode == "aws-live"
+def aws_status():
     return {
-        "backendConnected": True,
-        "mode": mode,
-        "strandsInstalled": True,
-        "strandsVersion": importlib.metadata.version("strands-agents"),
-        "bedrockConfigured": bool(settings.use_bedrock and settings.has_aws_credentials),
-        "awsCredentialsPresent": settings.has_aws_credentials,
-        "localstackDetected": bool(settings.localstack_endpoint),
-        "s3Bucket": settings.s3_bucket or "not-configured (browser local frames)",
-        "dynamoTable": settings.dynamo_table or f"local-json ({store.backend_name})",
-        "region": settings.aws_region,
-        "pollyAvailable": live_cloud,
-        "transcribeAvailable": live_cloud,
-        "disclaimer": (
-            "Live AWS mode active — uploads use S3/Transcribe/Bedrock/Polly."
-            if live_cloud
-            else "Free local Strands mode active — Strands @tool functions run locally with zero AWS cost; set AWS credentials + infra/template.yaml outputs to switch to live cloud."
-        ),
+        "mode": "localstack" if settings.localstack_endpoint else "aws-live" if settings.cloud else "local-strands",
+        "strandsInstalled": True, "strandsVersion": importlib.metadata.version("strands-agents"),
+        "storage": store.backend_name, "region": settings.aws_region,
+        "accessRequired": bool(settings.access_key), "s3Enabled": bool(settings.s3_bucket),
+        "pollyAvailable": settings.cloud, "transcribeAvailable": settings.cloud and bool(settings.s3_bucket),
+        "bedrockConfigured": settings.use_bedrock and settings.cloud,
     }
 
 
 @app.get("/api/sessions")
-def list_sessions() -> dict[str, Any]:
-    return {"sessions": store.list_sessions(), "storage": store.backend_name}
+def list_sessions(summary: bool = False):
+    sessions = store.list_sessions()
+    if summary:
+        items = [{
+            "id": s["id"], "title": s["title"], "cookName": s["cookName"], "mediaType": s["mediaType"],
+            "stepCount": len(s["stages"]), "openCues": sum(c["status"] != "family-verified" for c in s["cues"]),
+            "thumbnail": next((st["frameUrl"] for st in s["stages"] if st["frameUrl"]), ""),
+            "revision": s.get("revision", 0), "createdAt": s["createdAt"],
+        } for s in sessions]
+    else:
+        items = [playback(s) for s in sessions]
+    return {"sessions": items, "storage": store.backend_name}
 
 
 @app.get("/api/sessions/{session_id}")
-def get_session(session_id: str) -> dict[str, Any]:
-    sess = store.get_session(session_id)
-    if not sess:
-        raise HTTPException(status_code=404, detail="Session not found")
-    return sess
+def get_session(session_id: str):
+    return playback(store.get_session(session_id))
+
+
+def new_filename(filename: str) -> str:
+    name = uuid.uuid4().hex + Path(filename).suffix.lower()
+    if not SAFE_NAME.fullmatch(name):
+        raise HTTPException(400, "Unsupported file type. Choose a supported audio or video file.")
+    return name
 
 
 @app.post("/api/sessions/upload-media")
-async def upload_media(file: UploadFile = File(...)) -> dict[str, Any]:
-    """Save uploaded media locally (or S3 on AWS Lambda) and return a playable URL."""
-    suffix = Path(file.filename or "clip.mp4").suffix.lower()
-    if suffix not in ALLOWED_MEDIA_EXTS:
-        raise HTTPException(status_code=400, detail=f"Unsupported file format '{suffix}'. Upload MP4, WebM, MOV, MP3, WAV, M4A, OGG, or an image.")
-    content = await file.read()
-    if len(content) > MAX_UPLOAD_BYTES:
-        raise HTTPException(status_code=413, detail="File exceeds 80 MB limit.")
-    safe_name = f"{uuid.uuid4().hex[:12]}{suffix}"
-    is_audio = suffix in {".mp3", ".wav", ".m4a", ".ogg", ".opus", ".aac"} or (file.content_type or "").startswith("audio/")
-    is_image = suffix in {".jpg", ".jpeg", ".png", ".webp"} or (file.content_type or "").startswith("image/")
-    s3_key = f"uploads/{safe_name}"
-    s3_uri = upload_file_to_s3(content, s3_key, file.content_type or "application/octet-stream")
-    if s3_uri:
-        # Return a presigned GET URL so playback works seamlessly across phones and Lambda restarts
-        play_url = get_s3_presigned_get(s3_key, expires_in=86400) or f"/api/media/{safe_name}"
-    else:
-        (MEDIA_DIR / safe_name).write_bytes(content)
-        play_url = f"/api/media/{safe_name}"
-    return {
-        "url": play_url,
-        "filename": safe_name,
-        "mediaType": "image" if is_image else ("audio" if is_audio else "video"),
-        "bytes": len(content),
-        "s3Uri": s3_uri,
-    }
-
-
-@app.delete("/api/sessions/{session_id}")
-def delete_session(session_id: str) -> dict[str, Any]:
-    removed = store.delete_session(session_id)
-    if removed is None:
-        raise HTTPException(status_code=404, detail="Session not found")
-    return {"ok": True, "deletedId": session_id}
+def upload_media(file: UploadFile):
+    if settings.s3_bucket:
+        raise HTTPException(400, "Use the direct S3 upload for this installation.")
+    name = new_filename(file.filename or "")
+    if not file.size or file.size > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "Choose a non-empty file up to 80 MB.")
+    path = MEDIA_DIR / name
+    try:
+        with path.open("xb") as target:
+            while chunk := file.file.read(1024 * 1024):
+                target.write(chunk)
+    except OSError:
+        path.unlink(missing_ok=True)
+        raise
+    audio = Path(name).suffix in {".mp3", ".wav", ".m4a", ".ogg", ".opus", ".aac"} or (file.content_type or "").startswith("audio/")
+    return {"url": f"/api/media/{name}", "mediaType": "audio" if audio else "video"}
 
 
 @app.get("/api/media/{filename}")
-def get_media(filename: str) -> FileResponse:
-    if not SAFE_NAME_RE.match(filename):
-        raise HTTPException(status_code=400, detail="Invalid media filename")
-    path = (MEDIA_DIR / filename).resolve()
-    if not str(path).startswith(str(MEDIA_DIR.resolve())) or not path.exists():
-        raise HTTPException(status_code=404, detail="Media file not found")
-    return FileResponse(path)
+def get_media(filename: str):
+    if not SAFE_NAME.fullmatch(filename) or not (MEDIA_DIR / filename).is_file():
+        raise HTTPException(404, "Recording not found.")
+    return FileResponse(MEDIA_DIR / filename, headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"})
+
+
+@app.delete("/api/sessions/{session_id}")
+def delete_session(session_id: str, revision: Revision = None):
+    store.delete_session(session_id, revision)
+    return {"ok": True, "deletedId": session_id}
 
 
 @app.post("/api/sessions/analyze")
-def analyze_session(req: AnalyzeRequest) -> dict[str, Any]:
-    safe_frames = req.frameUrls[:8]
-    session = run_strands_analysis(
-        title=req.title,
-        cook_name=req.cookName,
-        transcript_text=req.transcriptText,
-        duration_sec=req.durationSec,
-        frame_urls=safe_frames,
-        language=req.language,
-        servings=req.servings,
-        video_url=req.videoUrl,
-        audio_url=req.audioUrl,
-        media_type=req.mediaType,
-        waveform_peaks=req.waveformPeaks,
-    )
+def analyze_session(req: AnalyzeRequest):
+    if (bool(req.videoUrl) != (req.mediaType == "video")) or (bool(req.audioUrl) != (req.mediaType == "audio")):
+        raise HTTPException(422, "Select the correct file or choose written steps.")
+    uri = req.videoUrl or req.audioUrl
+    if uri:
+        name = media_name(uri)
+        if not settings.s3_bucket and not (MEDIA_DIR / name).is_file():
+            raise HTTPException(404, "The recording is missing. Upload it again.")
+    try:
+        session = run_strands_analysis(
+            req.title, req.cookName, req.transcriptText, req.durationSec, req.frameUrls,
+            req.language, req.servings, req.videoUrl, req.audioUrl, req.mediaType, req.waveformPeaks,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
     store.save_session(session)
-    return session
+    return playback(session)
+
+
+def find_item(items, item_id):
+    item = next((x for x in items if x["id"] == item_id), None)
+    if not item:
+        raise HTTPException(404, "Step or cue not found.")
+    return item
 
 
 @app.post("/api/sessions/{session_id}/stages/{stage_id}/photo")
-def attach_stage_photo(session_id: str, stage_id: str, req: StagePhotoRequest) -> dict[str, Any]:
-    sess = store.get_session(session_id)
-    if not sess:
-        raise HTTPException(status_code=404, detail="Session not found")
-    matched = False
-    for stg in sess.get("stages", []):
-        if stg["id"] == stage_id:
-            stg["frameUrl"] = req.frameUrl
-            matched = True
-            break
-    if not matched:
-        raise HTTPException(status_code=404, detail="Stage not found")
-    for cue in sess.get("cues", []):
-        if cue["stageId"] == stage_id and not cue.get("frameUrl"):
-            cue["frameUrl"] = req.frameUrl
-    store.save_session(sess)
-    return sess
+def attach_stage_photo(session_id: str, stage_id: str, req: StagePhotoRequest, revision: Revision = None):
+    with store.update(session_id, revision) as s:
+        stage = find_item(s["stages"], stage_id)
+        if req.frameTime is not None and req.frameTime > s["videoDurationSec"]:
+            raise HTTPException(422, "Photo time is outside the clip.")
+        stage.update(frameUrl=req.frameUrl, frameTime=req.frameTime, pickedByCook=True)
+    return playback(s)
 
 
 @app.post("/api/sessions/{session_id}/cues/{cue_id}/verify")
-def verify_cue(session_id: str, cue_id: str, req: VerifyCueRequest) -> dict[str, Any]:
-    sess = store.get_session(session_id)
-    if not sess:
-        raise HTTPException(status_code=404, detail="Session not found")
-    updated = False
-    for cue in sess.get("cues", []):
-        if cue["id"] == cue_id:
-            if req.estimatedMeasure is not None:
-                cue["estimatedMeasure"] = req.estimatedMeasure.strip()[:120]
-            if req.beginnerTranslation is not None:
-                cue["beginnerTranslation"] = req.beginnerTranslation.strip()[:600]
-            if req.humanNote is not None:
-                cue["humanNote"] = req.humanNote.strip()[:400]
-            cue["status"] = req.status if req.status in ("aligned", "needs-check", "family-verified") else "family-verified"
-            cue["source"] = "human-verified" if cue["status"] == "family-verified" else cue["source"]
-            cue["confidence"] = 1.0 if cue["status"] == "family-verified" else cue["confidence"]
-            updated = True
-            break
-    if not updated:
-        raise HTTPException(status_code=404, detail="Cue not found")
-    sess.setdefault("trace", []).append(
-        {
-            "id": f"tr-{uuid.uuid4().hex[:6]}",
-            "step": "Family Verification Lock-In",
-            "agent": "HumanLoop",
-            "detail": f"Cue `{cue_id}` updated to `{req.status}` by family reviewer.",
-            "timestamp": datetime.now(timezone.utc).strftime("%H:%M:%S"),
-            "status": "ok",
-            "latencyMs": 8,
-        }
-    )
-    store.save_session(sess)
-    return sess
+def verify_cue(session_id: str, cue_id: str, req: VerifyCueRequest, revision: Revision = None):
+    with store.update(session_id, revision) as s:
+        cue = find_item(s["cues"], cue_id)
+        cue.update(estimatedMeasure=req.estimatedMeasure, humanNote=req.humanNote, status=req.status)
+        if req.beginnerTranslation is not None:
+            cue["beginnerTranslation"] = req.beginnerTranslation
+        if req.ingredientIndex is not None:
+            if req.ingredientIndex >= len(s["ingredients"]) or not req.amount or not req.unit:
+                raise HTTPException(422, "Choose an ingredient, amount and unit.")
+            s["ingredients"][req.ingredientIndex].update(baseGramsOrMl=req.amount, unit=req.unit)
+    return playback(s)
 
 
 @app.post("/api/sessions/{session_id}/stages/{stage_id}/toggle")
-def toggle_stage(session_id: str, stage_id: str) -> dict[str, Any]:
-    sess = store.get_session(session_id)
-    if not sess:
-        raise HTTPException(status_code=404, detail="Session not found")
-    found = False
-    for stg in sess.get("stages", []):
-        if stg["id"] == stage_id:
-            stg["completed"] = not bool(stg.get("completed", False))
-            found = True
-            break
-    if not found:
-        raise HTTPException(status_code=404, detail="Stage not found")
-    store.save_session(sess)
-    return sess
+def toggle_stage(session_id: str, stage_id: str, revision: Revision = None):
+    with store.update(session_id, revision) as s:
+        stage = find_item(s["stages"], stage_id)
+        stage["completed"] = not stage["completed"]
+    return playback(s)
+
+
+@app.post("/api/sessions/{session_id}/ingredients")
+def edit_ingredients(session_id: str, req: IngredientRequest, revision: Revision = None):
+    with store.update(session_id, revision) as s:
+        s["ingredients"] = [i.model_dump() for i in req.ingredients]
+    return playback(s)
 
 
 @app.post("/api/sessions/{session_id}/scale")
-def scale_session(session_id: str, req: ScaleRequest) -> dict[str, Any]:
-    sess = store.get_session(session_id)
-    if not sess:
-        raise HTTPException(status_code=404, detail="Session not found")
-    scaled = scale_recipe_ingredients(
-        sess.get("ingredients", []),
-        target_servings=req.servings,
-        base_servings=int(sess.get("baseServings", 4)),
-    )
-    return {"baseServings": sess.get("baseServings", 4), "targetServings": req.servings, "ingredients": scaled}
+def scale_session(session_id: str, req: ScaleRequest):
+    s = store.get_session(session_id)
+    return {"baseServings": s["baseServings"], "targetServings": req.servings,
+            "ingredients": scale_recipe_ingredients(s["ingredients"], req.servings, s["baseServings"])}
 
 
 @app.post("/api/sessions/upload-url")
-def upload_url(req: UploadUrlRequest) -> dict[str, Any]:
-    return create_presigned_upload(req.filename, req.contentType)
+def upload_url(req: UploadUrlRequest):
+    new_filename(req.filename)
+    return create_presigned_upload(req.filename, req.contentType, req.size)
 
 
 @app.post("/api/transcribe/start")
-def transcribe_start(req: TranscribeStartRequest) -> dict[str, Any]:
-    job_name = f"andaaz-se-{uuid.uuid4().hex[:10]}"
-    return start_transcribe_job(job_name, req.s3Uri, req.languageCode)
+def transcribe_start(req: TranscribeStartRequest):
+    return start_transcribe_job(f"andaaz-se-{uuid.uuid4().hex}", req.s3Uri, req.languageCode)
 
 
 @app.get("/api/transcribe/{job_name}")
-def transcribe_status(job_name: str) -> dict[str, Any]:
-    if not re.match(r"^[a-zA-Z0-9._-]{3,120}$", job_name):
-        raise HTTPException(status_code=400, detail="Invalid job name")
+def transcribe_status(job_name: str):
+    if not re.fullmatch(r"andaaz-se-[a-f0-9]{32}", job_name):
+        raise HTTPException(400, "Invalid job name.")
     return get_transcribe_job_result(job_name)
 
 
 @app.post("/api/polly/speak")
-def polly_speak(req: PollyRequest) -> Response:
+def polly_speak(req: PollyRequest):
     audio = synthesize_polly_mp3(req.text)
     if audio is None:
-        raise HTTPException(
-            status_code=503,
-            detail="Amazon Polly unavailable in local free mode; browser Web Speech API will read this step aloud.",
-        )
+        raise HTTPException(503, "Cloud voice unavailable.")
     return Response(content=audio, media_type="audio/mpeg")
 
 
-# AWS Lambda entry point (API Gateway HTTP API v2) via Mangum
-handler = Mangum(app)
+# One origin for the installed app, including on a phone. Vite is only needed in development.
+dist = BASE_DIR.parent / "frontend" / "dist"
+if not IS_LAMBDA and (dist / "index.html").is_file():
+    app.mount("/", StaticFiles(directory=dist, html=True), name="web")
+
+if IS_LAMBDA:
+    handler = Mangum(app, lifespan="off")

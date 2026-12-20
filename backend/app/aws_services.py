@@ -1,42 +1,87 @@
 from __future__ import annotations
 
 import json
-import urllib.request
+import os
+import re
+import tempfile
 import uuid
+from contextlib import contextmanager
+from pathlib import Path
+from threading import RLock
 from typing import Any
 
 import boto3
+from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
+from fastapi import HTTPException
 
 from .config import DATA_DIR, settings
 
 SESSIONS_FILE = DATA_DIR / "sessions.json"
 MEDIA_DIR = DATA_DIR / "media"
 MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+SAFE_NAME = re.compile(r"[a-f0-9]{12,32}\.(?:mp4|webm|mov|m4v|mp3|wav|m4a|ogg|opus|aac)")
+MAX_UPLOAD_BYTES = 80 * 1024 * 1024
+_lock = RLock()
 
 
 def _boto_kwargs() -> dict[str, Any]:
-    kwargs: dict[str, Any] = {"region_name": settings.aws_region}
+    args: dict[str, Any] = {"region_name": settings.aws_region}
     if settings.localstack_endpoint:
-        kwargs["endpoint_url"] = settings.localstack_endpoint
-    return kwargs
+        args.update(endpoint_url=settings.localstack_endpoint, aws_access_key_id="test", aws_secret_access_key="test")
+    return args
+
+
+def _s3():
+    return boto3.client("s3", config=Config(signature_version="s3v4"), **_boto_kwargs())
+
+
+def media_name(url: str) -> str:
+    prefix = f"s3://{settings.s3_bucket}/uploads/" if settings.s3_bucket else "/api/media/"
+    name = url.removeprefix(prefix)
+    if not url.startswith(prefix) or not SAFE_NAME.fullmatch(name):
+        raise HTTPException(422, "Use a recording uploaded to this library.")
+    return name
+
+
+def playback(session: dict) -> dict:
+    result = dict(session)
+    if settings.s3_bucket:
+        for field in ("audioUrl", "videoUrl"):
+            uri = result.get(field)
+            if uri:
+                name = media_name(uri)
+                result[field] = _s3().generate_presigned_url(
+                    "get_object", Params={"Bucket": settings.s3_bucket, "Key": f"uploads/{name}"}, ExpiresIn=3600,
+                )
+    return result
+
+
+def _pack(session: dict) -> str:
+    # Keep one copy of a frame shared by several steps, including in local JSON.
+    images = {}
+    stages = []
+    for stage in session["stages"]:
+        image = stage["frameUrl"]
+        idx = images.setdefault(image, len(images)) if image else None
+        stages.append({**stage, "frameUrl": idx})
+    return json.dumps({**session, "stages": stages, "_images": list(images)}, ensure_ascii=False, separators=(",", ":"))
+
+
+def _unpack(session: dict) -> dict:
+    images = session.pop("_images", None)
+    if images is not None:
+        for stage in session["stages"]:
+            idx = stage["frameUrl"]
+            stage["frameUrl"] = images[idx] if idx is not None else ""
+    return session
 
 
 class SessionStore:
-    """Real recipe storage starting completely empty.
-
-    Uses Amazon DynamoDB when configured (or LocalStack), otherwise persists
-    user-created sessions locally in `backend/data/sessions.json`.
-    """
-
-    def __init__(self) -> None:
-        self._table = None
-        if settings.dynamo_table and (settings.has_aws_credentials or settings.localstack_endpoint):
-            try:
-                dynamodb = boto3.resource("dynamodb", **_boto_kwargs())
-                self._table = dynamodb.Table(settings.dynamo_table)
-            except Exception:
-                self._table = None
+    """One private household library. Local writes use a single API worker."""
+    def __init__(self):
+        self._table = (boto3.resource("dynamodb", **_boto_kwargs()).Table(settings.dynamo_table)
+                       if settings.dynamo_table else None)
 
     @property
     def backend_name(self) -> str:
@@ -44,270 +89,168 @@ class SessionStore:
             return "localstack-dynamodb" if settings.localstack_endpoint else "aws-dynamodb"
         return "local-json"
 
-    def _read_local(self) -> dict[str, dict[str, Any]]:
+    def _read_local(self) -> dict:
         if not SESSIONS_FILE.exists():
             return {}
+        data = json.loads(SESSIONS_FILE.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("Invalid library file")
+        return data
+
+    def _write_local(self, data: dict) -> None:
+        with tempfile.NamedTemporaryFile(dir=SESSIONS_FILE.parent, delete=False, mode="w", encoding="utf-8") as f:
+            path = Path(f.name)
+            try:
+                json.dump(data, f, ensure_ascii=False)
+                f.flush()
+                os.fsync(f.fileno())
+            except Exception:
+                path.unlink(missing_ok=True)
+                raise
         try:
-            raw = json.loads(SESSIONS_FILE.read_text(encoding="utf-8"))
-            return raw if isinstance(raw, dict) else {}
-        except Exception:
-            return {}
+            path.replace(SESSIONS_FILE)
+        finally:
+            path.unlink(missing_ok=True)
 
-    def _write_local(self, data: dict[str, dict[str, Any]]) -> None:
-        SESSIONS_FILE.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-
-    def list_sessions(self) -> list[dict[str, Any]]:
+    def list_sessions(self) -> list[dict]:
         if self._table is not None:
-            try:
-                resp = self._table.scan(Limit=50)
-                items = resp.get("Items", [])
-                parsed = [json.loads(i["payload"]) if "payload" in i else i for i in items]
-                parsed.sort(key=lambda x: x.get("createdAt", ""), reverse=True)
-                return parsed
-            except (BotoCoreError, ClientError):
-                pass
-        items = list(self._read_local().values())
-        items.sort(key=lambda x: x.get("createdAt", ""), reverse=True)
-        return items
+            items, params = [], {"ConsistentRead": True}
+            while True:
+                page = self._table.scan(**params)
+                items.extend(_unpack(json.loads(i["payload"])) for i in page["Items"])
+                if not page.get("LastEvaluatedKey"):
+                    break
+                params["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+        else:
+            items = [_unpack(v) for v in self._read_local().values()]
+        return sorted(items, key=lambda x: x["createdAt"], reverse=True)
 
-    def get_session(self, session_id: str) -> dict[str, Any] | None:
+    def get_session(self, sid: str) -> dict:
         if self._table is not None:
-            try:
-                resp = self._table.get_item(Key={"id": session_id})
-                item = resp.get("Item")
-                if item:
-                    return json.loads(item["payload"]) if "payload" in item else item
-            except (BotoCoreError, ClientError):
-                pass
-        return self._read_local().get(session_id)
+            item = self._table.get_item(Key={"id": sid}, ConsistentRead=True).get("Item")
+            session = json.loads(item["payload"]) if item else None
+        else:
+            session = self._read_local().get(sid)
+        if not session:
+            raise HTTPException(404, "Recipe not found.")
+        return _unpack(session)
 
-    def save_session(self, session: dict[str, Any]) -> dict[str, Any]:
-        if self._table is not None:
-            try:
-                self._table.put_item(
-                    Item={
-                        "id": session["id"],
-                        "createdAt": session.get("createdAt", ""),
-                        "payload": json.dumps(session, ensure_ascii=False),
-                    }
-                )
-                return session
-            except (BotoCoreError, ClientError):
-                pass
-        data = self._read_local()
-        data[session["id"]] = session
-        self._write_local(data)
-        return session
+    def save_session(self, session: dict) -> None:
+        with _lock:
+            previous = session.get("revision", 0)
+            session["revision"] = previous + 1
+            payload = _pack(session)
+            if self._table is not None:
+                if len(payload.encode()) > 390_000:
+                    raise HTTPException(413, "Recipe exceeds the cloud row limit. Remove photos or use a shorter clip.")
+                params = {"ConditionExpression": "attribute_not_exists(id)"}
+                if previous:
+                    params = {"ConditionExpression": "revision = :r", "ExpressionAttributeValues": {":r": previous}}
+                self._table.put_item(Item={"id": session["id"], "revision": previous + 1,
+                                           "createdAt": session["createdAt"], "payload": payload}, **params)
+            else:
+                data = self._read_local()
+                data[session["id"]] = json.loads(payload)
+                self._write_local(data)
 
-    def delete_session(self, session_id: str) -> dict[str, Any] | None:
-        existing = self.get_session(session_id)
-        if existing is None:
-            return None
-        if self._table is not None:
-            try:
-                self._table.delete_item(Key={"id": session_id})
-                self._cleanup_local_media(existing)
-                return existing
-            except (BotoCoreError, ClientError):
-                pass
-        data = self._read_local()
-        if session_id in data:
-            del data[session_id]
-            self._write_local(data)
-            self._cleanup_local_media(existing)
-            return existing
-        return None
+    @contextmanager
+    def update(self, sid: str, revision: int | None):
+        with _lock:
+            session = self.get_session(sid)
+            if revision is not None and revision != session.get("revision"):
+                raise HTTPException(409, "Recipe changed on another device. Reopen it and try again.")
+            yield session
+            self.save_session(session)
 
-    @staticmethod
-    def _cleanup_local_media(session: dict[str, Any]) -> None:
-        """Delete orphaned local uploaded media files when a session is removed."""
-        for key in ("videoUrl", "audioUrl"):
-            url = str(session.get(key) or "")
-            if "/api/media/" in url:
-                fname = url.rsplit("/api/media/", 1)[-1].split("?")[0]
-                candidate = (MEDIA_DIR / fname).resolve()
-                if str(candidate).startswith(str(MEDIA_DIR.resolve())) and candidate.exists():
-                    try:
-                        candidate.unlink()
-                    except OSError:
-                        pass
+    def delete_session(self, sid: str, revision: int | None) -> None:
+        with _lock:
+            existing = self.get_session(sid)
+            if revision is not None and revision != existing.get("revision"):
+                raise HTTPException(409, "This recipe changed. Refresh before deleting.")
+            if self._table is not None:
+                self._table.delete_item(Key={"id": sid}, ConditionExpression="revision = :r",
+                                        ExpressionAttributeValues={":r": existing["revision"]})
+            else:
+                data = self._read_local()
+                del data[sid]
+                self._write_local(data)
+            uri = existing.get("videoUrl") or existing.get("audioUrl")
+            if uri and not any(uri in (s.get("videoUrl"), s.get("audioUrl")) for s in self.list_sessions()):
+                name = media_name(uri)
+                if settings.s3_bucket:
+                    _s3().delete_object(Bucket=settings.s3_bucket, Key=f"uploads/{name}")
+                else:
+                    (MEDIA_DIR / name).unlink(missing_ok=True)
 
 
 store = SessionStore()
 
 
-def create_presigned_upload(filename: str, content_type: str = "video/mp4") -> dict[str, Any]:
-    if not settings.s3_bucket or not (settings.has_aws_credentials or settings.localstack_endpoint):
-        return {
-            "enabled": False,
-            "mode": "local",
-            "message": "S3 not configured yet — file saved securely on your local server.",
-        }
-    safe_file = filename.replace(" ", "_")
-    key = f"uploads/{uuid.uuid4().hex[:8]}_{safe_file}"
-    try:
-        s3 = boto3.client("s3", **_boto_kwargs())
-        upload_url = s3.generate_presigned_url(
-            "put_object",
-            Params={"Bucket": settings.s3_bucket, "Key": key, "ContentType": content_type},
-            ExpiresIn=900,
-        )
-        # Bucket stays private (BlockPublicAccess=true); return a signed GET URL for playback
-        playback_url = s3.generate_presigned_url(
-            "get_object",
-            Params={"Bucket": settings.s3_bucket, "Key": key},
-            ExpiresIn=604800,
-        )
-        return {
-            "enabled": True,
-            "mode": "localstack-s3" if settings.localstack_endpoint else "aws-s3",
-            "bucket": settings.s3_bucket,
-            "key": key,
-            "uploadUrl": upload_url,
-            "playbackUrl": playback_url,
-            "s3Uri": f"s3://{settings.s3_bucket}/{key}",
-        }
-    except (BotoCoreError, ClientError) as exc:
-        return {
-            "enabled": False,
-            "mode": "error",
-            "message": f"S3 presign failed ({type(exc).__name__}): {exc}",
-        }
+def create_presigned_upload(filename: str, content_type: str, size: int) -> dict:
+    if not settings.s3_bucket:
+        return {"enabled": False}
+    key = f"uploads/{uuid.uuid4().hex}{Path(filename).suffix.lower()}"
+    url = _s3().generate_presigned_url("put_object", Params={
+        "Bucket": settings.s3_bucket, "Key": key, "ContentType": content_type, "ContentLength": size,
+    }, ExpiresIn=900)
+    return {"enabled": True, "uploadUrl": url, "s3Uri": f"s3://{settings.s3_bucket}/{key}"}
 
 
-def upload_file_to_s3(local_bytes: bytes, key: str, content_type: str) -> str | None:
-    if not settings.s3_bucket or not (settings.has_aws_credentials or settings.localstack_endpoint):
-        return None
-    try:
-        s3 = boto3.client("s3", **_boto_kwargs())
-        s3.put_object(Bucket=settings.s3_bucket, Key=key, Body=local_bytes, ContentType=content_type)
-        return f"s3://{settings.s3_bucket}/{key}"
-    except (BotoCoreError, ClientError):
-        return None
+def start_transcribe_job(job_name: str, s3_uri: str, language_code: str) -> dict:
+    if not (settings.cloud and settings.s3_bucket):
+        raise HTTPException(503, "Amazon Transcribe is not configured.")
+    media_name(s3_uri)
+    tx = boto3.client("transcribe", **_boto_kwargs())
+    params = {
+        "TranscriptionJobName": job_name, "Media": {"MediaFileUri": s3_uri},
+        "OutputBucketName": settings.s3_bucket, "OutputKey": f"transcripts/{job_name}.json",
+    }
+    if language_code == "auto":
+        params.update(IdentifyLanguage=True, LanguageOptions=["hi-IN", "en-IN"])
+    else:
+        params["LanguageCode"] = language_code
+    job = tx.start_transcription_job(**params)["TranscriptionJob"]
+    return {"jobName": job_name, "status": job["TranscriptionJobStatus"]}
 
 
-def get_s3_presigned_get(key: str, expires_in: int = 3600) -> str | None:
-    if not settings.s3_bucket or not (settings.has_aws_credentials or settings.localstack_endpoint):
-        return None
-    try:
-        s3 = boto3.client("s3", **_boto_kwargs())
-        return s3.generate_presigned_url(
-            "get_object",
-            Params={"Bucket": settings.s3_bucket, "Key": key},
-            ExpiresIn=expires_in,
-        )
-    except (BotoCoreError, ClientError):
-        return None
+def transcribed_lines(parsed: dict) -> str:
+    lines, words, start = [], [], None
+    for item in parsed.get("results", {}).get("items", []):
+        content = item["alternatives"][0]["content"]
+        if item.get("type") == "pronunciation":
+            if start is None:
+                start = float(item.get("start_time", 0))
+            words.append(content)
+        elif words:
+            words[-1] += content
+        if words and (content in (".", "?", "!", "।") or len(words) >= 32):
+            lines.append((start, " ".join(words)))
+            start, words = None, []
+    if words:
+        lines.append((start, " ".join(words)))
+    if not lines:
+        return next((x["transcript"] for x in parsed.get("results", {}).get("transcripts", [])), "")
+    return "\n".join(f"[{int(t)//60:02d}:{int(t)%60:02d}.{int(t*100)%100:02d}] {line}" for t, line in lines)
 
 
-def start_transcribe_job(job_name: str, s3_uri: str, language_code: str | None = None) -> dict[str, Any]:
-    if not (settings.has_aws_credentials and not settings.localstack_endpoint):
-        return {
-            "enabled": False,
-            "message": "Amazon Transcribe needs live AWS credentials + an S3 bucket.",
-        }
-    try:
-        tx = boto3.client("transcribe", **_boto_kwargs())
-        lang = language_code or settings.transcribe_language
-        params: dict[str, Any] = {
-            "TranscriptionJobName": job_name,
-            "Media": {"MediaFileUri": s3_uri},
-            "OutputBucketName": settings.s3_bucket,
-        }
-        if lang == "auto":
-            params["IdentifyLanguage"] = True
-            params["LanguageOptions"] = ["hi-IN", "en-IN"]
-        else:
-            params["LanguageCode"] = lang
-        resp = tx.start_transcription_job(**params)
-        job = resp["TranscriptionJob"]
-        return {
-            "enabled": True,
-            "jobName": job["TranscriptionJobName"],
-            "status": job["TranscriptionJobStatus"],
-        }
-    except (BotoCoreError, ClientError) as exc:
-        return {"enabled": False, "message": f"Transcribe error ({type(exc).__name__}): {exc}"}
-
-
-def _format_mmss(sec: float) -> str:
-    s = max(0, int(sec))
-    return f"{s // 60:02d}:{s % 60:02d}"
-
-
-def get_transcribe_job_result(job_name: str) -> dict[str, Any]:
-    """Poll Amazon Transcribe and convert word-level items into timestamped [MM:SS] lines."""
-    if not (settings.has_aws_credentials and not settings.localstack_endpoint):
-        return {"enabled": False, "status": "UNAVAILABLE", "message": "AWS credentials not configured."}
-    try:
-        tx = boto3.client("transcribe", **_boto_kwargs())
-        resp = tx.get_transcription_job(TranscriptionJobName=job_name)
-        job = resp["TranscriptionJob"]
-        status = job["TranscriptionJobStatus"]
-        if status != "COMPLETED":
-            return {
-                "enabled": True,
-                "jobName": job_name,
-                "status": status,
-                "failureReason": job.get("FailureReason"),
-            }
-
-        uri = job["Transcript"]["TranscriptFileUri"]
-        # Fetch transcript JSON cleanly (either via S3 if stored in our bucket or presigned URI)
-        raw_text = ""
-        if settings.s3_bucket and settings.s3_bucket in uri:
-            key = uri.split(f"{settings.s3_bucket}/", 1)[-1].split("?")[0]
-            s3 = boto3.client("s3", **_boto_kwargs())
-            raw_text = s3.get_object(Bucket=settings.s3_bucket, Key=key)["Body"].read().decode("utf-8")
-        else:
-            with urllib.request.urlopen(uri, timeout=15) as r:
-                raw_text = r.read().decode("utf-8")
-
-        parsed = json.loads(raw_text)
-        items = parsed.get("results", {}).get("items", [])
-        lines: list[str] = []
-        buf_words: list[str] = []
-        buf_start: float | None = None
-        for item in items:
-            itype = item.get("type")
-            content = item.get("alternatives", [{}])[0].get("content", "")
-            if itype == "pronunciation":
-                start = float(item.get("start_time", 0.0))
-                if buf_start is None:
-                    buf_start = start
-                buf_words.append(content)
-            elif itype == "punctuation" and buf_words:
-                buf_words[-1] = f"{buf_words[-1]}{content}"
-                if content in (".", "?", "!", "।") and len(buf_words) >= 3:
-                    lines.append(f"[{_format_mmss(buf_start or 0.0)}] {' '.join(buf_words)}")
-                    buf_words = []
-                    buf_start = None
-        if buf_words:
-            lines.append(f"[{_format_mmss(buf_start or 0.0)}] {' '.join(buf_words)}")
-
-        full_text = parsed.get("results", {}).get("transcripts", [{}])[0].get("transcript", "")
-        return {
-            "enabled": True,
-            "jobName": job_name,
-            "status": "COMPLETED",
-            "timestampedText": "\n".join(lines) if lines else full_text,
-            "rawTranscript": full_text,
-        }
-    except (BotoCoreError, ClientError, Exception) as exc:
-        return {"enabled": False, "status": "FAILED", "message": f"Transcribe fetch failed: {exc}"}
+def get_transcribe_job_result(job_name: str) -> dict:
+    if not (settings.cloud and settings.s3_bucket):
+        raise HTTPException(503, "Amazon Transcribe is not configured.")
+    tx = boto3.client("transcribe", **_boto_kwargs())
+    job = tx.get_transcription_job(TranscriptionJobName=job_name)["TranscriptionJob"]
+    status = job["TranscriptionJobStatus"]
+    if status != "COMPLETED":
+        return {"status": status, "failureReason": job.get("FailureReason")}
+    body = _s3().get_object(Bucket=settings.s3_bucket, Key=f"transcripts/{job_name}.json")["Body"]
+    return {"status": status, "timestampedText": transcribed_lines(json.load(body))}
 
 
 def synthesize_polly_mp3(text: str) -> bytes | None:
-    if not (settings.has_aws_credentials and not settings.localstack_endpoint):
+    if not settings.cloud:
         return None
     try:
         polly = boto3.client("polly", **_boto_kwargs())
-        resp = polly.synthesize_speech(
-            Text=text[:900],
-            OutputFormat="mp3",
-            VoiceId=settings.polly_voice_id,
-            Engine="neural",
-        )
-        return resp["AudioStream"].read()
+        return polly.synthesize_speech(Text=text, OutputFormat="mp3", VoiceId=settings.polly_voice_id,
+                                       Engine="neural")["AudioStream"].read()
     except (BotoCoreError, ClientError):
         return None

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-from app.aws_services import SESSIONS_FILE
 from app.main import app
 from app.strands_pipeline import (
     align_cues_with_frames,
@@ -27,8 +26,6 @@ def test_health_and_aws_status() -> None:
 
 
 def test_starts_empty_without_demo_data() -> None:
-    if SESSIONS_FILE.exists():
-        SESSIONS_FILE.unlink()
     r = client.get("/api/sessions")
     assert r.status_code == 200
     assert r.json()["sessions"] == []

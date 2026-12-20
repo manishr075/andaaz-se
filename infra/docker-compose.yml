@@ -3,7 +3,7 @@ services:
     image: localstack/localstack:latest
     container_name: andaaz-se-localstack
     ports:
-      - '4566:4566'
+      - '127.0.0.1:4566:4566'
     environment:
       - SERVICES=s3,dynamodb
       - DEFAULT_REGION=ap-south-1

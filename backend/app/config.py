@@ -5,9 +5,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-# AWS Lambda mounts /var/task read-only; only /tmp is writable at runtime.
-_DEFAULT_DATA_DIR = Path("/tmp/andaaz-se-data") if os.getenv("AWS_LAMBDA_FUNCTION_NAME") else BASE_DIR / "data"
-DATA_DIR = Path(os.getenv("DATA_DIR", str(_DEFAULT_DATA_DIR)))
+IS_LAMBDA = bool(os.getenv("AWS_LAMBDA_FUNCTION_NAME"))
+DATA_DIR = Path(os.getenv("DATA_DIR", "/tmp/andaaz-se-data" if IS_LAMBDA else str(BASE_DIR / "data")))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 
@@ -20,22 +19,20 @@ class Settings:
     bedrock_model_id: str = os.getenv("BEDROCK_MODEL_ID", "apac.amazon.nova-lite-v1:0")
     use_bedrock: bool = os.getenv("USE_BEDROCK", "false").lower() in ("1", "true", "yes")
     polly_voice_id: str = os.getenv("POLLY_VOICE_ID", "Kajal")
-    transcribe_language: str = os.getenv("TRANSCRIBE_LANGUAGE", "hi-IN")
-    cors_origins: str = os.getenv("CORS_ORIGINS", "*")
+    cors_origins: str = os.getenv("CORS_ORIGINS", "http://127.0.0.1:5173,http://localhost:5173")
+    access_key: str = os.getenv("ANDAAZ_ACCESS_KEY", "")
 
     @property
     def has_aws_credentials(self) -> bool:
-        if os.getenv("AWS_ACCESS_KEY_ID") and os.getenv("AWS_SECRET_ACCESS_KEY"):
-            return True
-        if os.getenv("AWS_PROFILE") or os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
-            return True
-        return Path.home().joinpath(".aws", "credentials").exists()
+        return bool(IS_LAMBDA or os.getenv("AWS_PROFILE") or
+                    (os.getenv("AWS_ACCESS_KEY_ID") and os.getenv("AWS_SECRET_ACCESS_KEY")) or
+                    (Path.home() / ".aws" / "credentials").exists())
 
     @property
-    def effective_mode(self) -> str:
-        if self.has_aws_credentials and (self.s3_bucket or self.dynamo_table or self.use_bedrock):
-            return "aws-live"
-        return "local-strands"
+    def cloud(self) -> bool:
+        return not self.localstack_endpoint and bool(self.s3_bucket or self.dynamo_table or self.use_bedrock)
 
 
 settings = Settings()
+if IS_LAMBDA and not (settings.access_key and settings.s3_bucket and settings.dynamo_table):
+    raise RuntimeError("Lambda requires ANDAAZ_ACCESS_KEY, S3_BUCKET and DYNAMODB_TABLE.")

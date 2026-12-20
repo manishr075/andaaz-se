@@ -9,3 +9,8 @@ backend/__pycache__/
 *.pyc
 .aws-sam/
 
+frontend/*.tsbuildinfo
+backend/data/
+**/.pytest_cache/
+infra/.lambda-source/
+infra/samconfig.toml

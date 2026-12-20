@@ -1,101 +1,82 @@
 # Andaaz Se
 
-Turn your dadi's winter cooking commentary into a visual-cue recipe a first-timer can actually follow — built with **AWS Strands Agents** and Free-Tier AWS services for **WinterHacks 2026** (WeMakeDevs × AWS Builder Center).
+A family cookbook for instructions like “thoda sa”. Upload a video or voice note and add the spoken steps, or start with written instructions. Replay the right moment, keep a photo, ask the cook about an unclear amount and save the answer alongside the original words.
 
-### The problem
+The library starts empty. The halwa photograph is cover art. The app never asks for microphone or camera permission.
 
-Every winter, thousands of students living away from home call their parents or grandparents to make *gajar ka halwa*. They get love, laughter, and instructions like *“thoda sa ghee”*, *“jab rang badal jaaye”*, and *“jab khushboo aane lage”* — while the actual spoonful and pan texture happen silently on camera. Transcription-only recipe apps capture the words and lose the exact moment that decides whether the halwa turns glossy or scorched.
+## Start on a laptop
 
-### What it does
+1. Extract the ZIP to a new folder. Open a terminal in the `andaaz-se` directory beside `start.py`. Keep this folder separate from any older installation.
+2. Use Python 3.12 and either `uv` or the standard Python `venv` and `pip` tools. The first launch needs an internet connection for Python packages. The compiled frontend is included.
+3. Run the following command on Linux or macOS. On Windows, use `py -3.12 start.py`.
 
-Andaaz Se is a **live, mobile-first web app** (starts completely empty — no preloaded fake recipes) that accepts **cooking videos and audio voice notes** from phones or laptops:
+   ```bash
+   python3 start.py
+   ```
 
-* **Home & Saved Library** starts clean and invites you to upload your first video clip or audio note (e.g., from WhatsApp downloads, gallery, or files). Every recipe you create persists locally (or in **Amazon DynamoDB**) with delete support.
-* **Upload Studio** supports **Video** (`MP4`, `MOV`, `WebM` — real keyframe extraction via `<canvas>` + Web Audio waveform) and **Audio** (`MP3`, `WAV`, `M4A`, `OGG`, `OPUS`, `AAC` — decoded waveform + optional dish photos). You can paste commentary, import `.srt`/`.vtt`/`.txt` captions, or trigger **real Amazon Transcribe** (`hi-IN` / `en-IN` auto-detect) when AWS S3 + Transcribe are connected.
-* **Step-by-Step Cook Guide** adapts cleanly between **Video mode** (`Before → Target` frames) and **Audio mode** (quote + waveform + optional photo upload per step), with a timer, **Read Aloud** (**Amazon Polly** when live, browser speech locally), deterministic **ingredient scaling** (`2 / 4 / 6 / 8` servings), and **Confirm / Edit** verification.
-* **Mobile-ready UX** includes a thumb-friendly bottom navigation bar, `44px+` touch targets, touch-scrubbable waveform, safe-area insets, and a PWA `manifest.webmanifest`.
-* **Printable Recipe Card** exports any saved recipe as PDF, Markdown, or JSON.
+4. Wait for “Application startup complete” and open [http://127.0.0.1:8000](http://127.0.0.1:8000). Keep the terminal open. Stop the app with Ctrl+C. If the port is busy, use `python3 start.py --port 8080` and open port 8080 instead.
 
-### Who it's for
+The launcher uses the existing uv lock when uv is available. Otherwise it creates a virtual environment inside `backend` and installs `requirements.txt` using pip. You can run the installed server again with `backend/.venv/bin/python backend/serve.py` on Linux. No AWS account or Node installation is needed to use the bundled local app.
 
-First-year hostel/PG students, young professionals living in another city, and families who want to preserve *nani/dadi's* winter dishes with the visual cues intact — not just approximate text summaries.
+## Open it on your phone
 
-### How it works (and our transparency stance)
+1. Put the computer and phone on the same trusted private network. A private hotspot is often easier than shared hostel Wi-Fi, where client isolation may prevent devices from reaching each other.
+2. Stop any existing instance. From the project folder, run `python3 start.py --lan`.
+3. Open the printed **Phone** address on the phone. If several are printed, choose the computer’s Wi-Fi IPv4 address. If none is printed, use the computer's Wi-Fi address followed by the selected port, for example `http://192.168.1.20:8000`. The address 127.0.0.1 always refers to the current device.
+4. Enter the temporary kitchen key shown in the terminal on both devices. A new key is generated on each LAN start unless you configured one in `backend/.env`. Keep the computer awake. If a firewall asks, allow access only from your private network.
+5. Refresh the page to pick up edits from another device. If the recipe was changed elsewhere, reopen it before saving again.
 
-We follow one strict rule: **code decides numbers and timestamps; Strands Agents handles cue orchestration and language; a family member confirms reality.**
+This is one shared household library. Anyone with the key can read, edit or delete any recipe in it. LAN traffic uses plain HTTP. Keep it on a trusted network, avoid public Wi-Fi and do not forward the port to the internet. For computer-only use, start without `--lan`.
 
-1. **No silent fallbacks:** The header badge and `AWS Stack` tab always report the real runtime (`DEMO PREVIEW`, `LOCAL STRANDS`, or `AWS LIVE`) alongside every tool call latency in the session audit trace.
-2. **Preloaded sample honestly labeled:** The default *Dadi's Gajar ka Halwa* session (`Priya, 21 · Jaipur → Delhi`) is clearly badged `DEMO RECORDING · ILLUSTRATIVE VISUALS`.
-3. **Human-in-the-loop lock-in:** Low-confidence `"thoda sa"` guesses stay flagged **coral (`NEEDS CHECK`)** until a user edits or confirms them, flipping to **emerald (`FAMILY VERIFIED · 100%`)** and persisting via DynamoDB (or local JSON when running free offline).
+## Try it in a minute
 
-### Tech stack (₹0 Local + AWS Free Tier)
+1. Choose **Start with written steps**. Name the dish “Masala chai” and choose two servings.
+2. Type these three lines in Instructions and save. They are an example for testing, never preloaded.
 
-* **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, Lucide icons (hosted on **AWS Amplify Hosting**)
-* **Agent layer:** **AWS Strands Agents SDK** (`strands-agents` `@tool` functions: `detect_vague_phrases`, `align_cues_with_frames`, `scale_recipe_ingredients`), optionally orchestrated via **Amazon Bedrock Nova Lite**
-* **Backend API:** Python 3.12 + FastAPI + **Mangum** (runs locally with `uv`, or on **AWS Lambda + HTTP API Gateway**)
-* **AWS services wired:** **Amazon S3** (presigned uploads, 7-day auto-expiry lifecycle), **Amazon Transcribe** (`hi-IN` / `en-IN` code-switched timestamps), **Amazon DynamoDB** (`PAY_PER_REQUEST`), **Amazon Polly** (`Kajal` Indian neural voice), **AWS SAM** (`infra/template.yaml`), **LocalStack** (`infra/docker-compose.yml`)
+   ```text
+   Heat 100 ml milk with 100 ml water.
+   Add thoda sa sugar and 1 tsp tea leaves.
+   Strain into two cups.
+   ```
 
-### Architecture
+3. Select step 2 and **Add answer**. Once you know the amount, enter it. To include it in scaling, select **Sugar** and enter the numeric amount and unit for the original two servings. Press **Save & confirm**.
+4. Review **Ingredients**. Change servings to four. Milk should now read 200 ml. Use **Edit ingredients** to correct the base amounts or add anything missed.
+5. Open **Recipe card** to print or save a PDF, copy Markdown, or download JSON. The original instructions and notes stay unchanged when the ingredient list scales.
+
+## Using a recording
+
+- Choose **Upload video** or **Upload audio**. Local mode needs the spoken steps typed or imported from TXT, SRT or VTT. Automatic speech recognition requires a configured Amazon Transcribe deployment.
+- Write one instruction per line. Use `[00:03] Add the milk` or `[00:03.250] Add the milk` to set a start time. Untimed lines are spaced between timestamps. Review the transcript before saving. To change the source transcript later, create a new recipe.
+- With video, pause or drag the player to the right moment and select **Use this frame**. Automatic stills are six evenly spaced samples. A sample can miss the gesture. A reference photo can be attached to any step.
+- The browser must support the actual codec. Accepted video extensions are MP4, MOV, M4V and WebM. Audio includes MP3, WAV, M4A, OGG, OPUS, AAC and WebM. Limits are 80 MB, one hour, 12,000 characters and 300 steps. Large clips may have native playback controls without a waveform.
+- The timer uses the minutes you enter. A recording's length is never treated as cooking time. The current timer belongs to the open guide and ends if you leave it.
+- Read aloud depends on voices installed in the browser or configured cloud speech. Browser clipboard restrictions may cause Copy Markdown to download an MD file on a phone.
+
+## What the app can infer
+
+Strands SDK tools apply Hindi, Hinglish and English phrase rules and map lines to their nearest sampled frame. The parser recognises a limited pantry vocabulary and adjacent numeric amounts, including simple fractions. Unknown measures stay blank. A photo is evidence for the cook to inspect. The software does not count spoons, measure food from pixels or detect smells. Review the list, especially repeated ingredients, ranges and mixed units.
+
+### How data moves
 
 ```mermaid
-flowchart LR
-    Clip["Dadi's Cooking Clip\n(MP4 / WebM)"] --> Browser["Browser <canvas>\nKeyframe Extractor"]
-    Clip -. "optional presigned PUT" .-> S3["Amazon S3\n(7-day expiry)"]
-    S3 -. "hi-IN / en-IN" .-> Tx["Amazon Transcribe\nWord Timestamps"]
-    Browser --> API["FastAPI + Mangum\n(Local or Lambda)"]
-    Tx -.-> API
-    API --> Strands["AWS Strands Agents\ndetect_vague_phrases\nalign_cues_with_frames\nscale_recipe_ingredients"]
-    Strands -. "optional USE_BEDROCK=true" .-> Bedrock["Amazon Bedrock\nNova Lite"]
-    Strands --> Store["DynamoDB / Local JSON\nSessions + Human Overrides"]
-    API -. "optional voice" .-> Polly["Amazon Polly\n(Kajal Neural)"]
-    Store --> HUD["Dual-View React HUD\n(Dadi's View ↔ Cook View)"]
-    Polly -.-> HUD
+flowchart TD
+    Clip[Recording] --> Browser[Browser samples frames and audio]
+    Browser --> Store[Local disk or private S3]
+    Store -->|Optional S3 job| Speech[Amazon Transcribe]
+    Speech --> Lines[Editable transcript]
+    Words[Typed steps or captions] --> Lines
+    Lines --> API[FastAPI and Strands tools]
+    Browser --> API
+    API --> Review[Cook checks measurements]
+    Review --> Data[Local JSON or DynamoDB]
+    Data --> Card[Cook guide and recipe card]
 ```
 
----
+## Storage and development
 
-### Run locally in 60 seconds (₹0, no AWS account needed)
-
-```bash
-# Terminal 1: FastAPI + AWS Strands Agents backend
-cd backend
-uv sync --python 3.12
-uv run uvicorn app.main:app --reload --port 8000
-
-# Terminal 2: Dual-View React HUD frontend
-cd frontend
-bun install   # or npm install
-bun run dev   # or npm run dev
-```
-
-Open `http://localhost:5173`. Run backend tests anytime:
-
-```bash
-cd backend && PYTHONPATH=. uv run pytest -q
-```
-
-### Optional: LocalStack (local S3 + DynamoDB emulator, ₹0)
-
-```bash
-docker compose -f infra/docker-compose.yml up -d
-# Copy backend/.env.example -> backend/.env and uncomment LOCALSTACK_ENDPOINT, S3_BUCKET, DYNAMODB_TABLE
-```
-
-### Optional: Deploy live on AWS Free Tier (`infra/template.yaml`)
-
-```bash
-# 1. Deploy API + S3 + DynamoDB + Transcribe/Polly IAM role
-cd infra
-sam build
-sam deploy --guided
-
-# 2. Take the ApiEndpoint output and set VITE_API_URL in AWS Amplify Hosting (or frontend/.env)
-#    Connect your GitHub repo to AWS Amplify Hosting — amplify.yml at the repo root auto-detects frontend/.
-```
-
----
-
-### Demo Video Kit
-
-Open the **`Demo Kit`** tab inside the app (or inspect `demo-kit/dadi-outro.jpg`) for the ready-to-read **2:05 script**, opening hook card, and editorial outro illustration.
-
+- Local data lives in `backend/data/`. Back up that entire directory with the app stopped. Use one server worker. The test suite uses an isolated temporary folder. This package contains no old database, recordings or keys. Earlier experimental data formats have no automatic migration.
+- Local deletes remove the recipe and its unshared recording. An upload interrupted before the recipe saves can leave a file in `backend/data/media/`. Check backups and references before manually clearing files.
+- The optional `backend/.env` is read by `backend/serve.py`. Copy `backend/.env.example` only if you want to override defaults. Never commit this file.
+- For frontend changes, use Node 22 or 24. Run `npm install` and `npm run build` in `frontend/` to regenerate the bundled interface. For hot reload, run `npm run dev` there with the API running on port 8000. The Vite address is [http://127.0.0.1:5173](http://127.0.0.1:5173).
+- For backend tests, run `uv run --frozen --python 3.12 python -m pytest -q` inside `backend/`. Without uv, install pytest into the backend environment and run its Python with `-m pytest -q`.
+- See [AUDIT.md](AUDIT.md) for verification and limits, [infra/README.md](infra/README.md) for optional cloud setup and [demo-kit/README.md](demo-kit/README.md) for a recording outline.
