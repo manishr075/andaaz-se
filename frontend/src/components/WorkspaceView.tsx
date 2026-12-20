@@ -41,10 +41,12 @@ interface WorkspaceViewProps {
 type WorkspaceTab = 'guide' | 'ingredients' | 'details';
 
 function parseTimerSec(label: string): number {
-  const m = label.match(/(\d+)/);
-  if (!m) return 180;
-  if (label.toLowerCase().includes('s')) return Math.max(15, parseInt(m[1], 10));
-  return Math.max(60, parseInt(m[1], 10) * 60);
+  const secMatch = label.match(/(\d+)\s*s(?:ec)?\b/i);
+  if (secMatch) return Math.max(15, parseInt(secMatch[1], 10));
+  const minMatch = label.match(/(\d+)\s*m(?:in)?\b/i);
+  if (minMatch) return Math.max(60, parseInt(minMatch[1], 10) * 60);
+  const plain = label.match(/(\d+)/);
+  return plain ? Math.max(60, parseInt(plain[1], 10) * 60) : 180;
 }
 
 export function WorkspaceView({
@@ -178,7 +180,7 @@ export function WorkspaceView({
     if (!file) return;
     setUploadingPhoto(true);
     try {
-      const compact = await fileToCompactDataUrl(file, 720);
+      const compact = await fileToCompactDataUrl(file, 480);
       await onAttachPhoto(activeStage.id, compact);
     } finally {
       setUploadingPhoto(false);
@@ -621,7 +623,7 @@ export function WorkspaceView({
                 Scaled Ingredients
               </h2>
               <p className="mt-1 text-sm text-zinc-400">
-                Exact deterministic scaling — no LLM guesses numbers.
+                Scales proportionally by serving count using arithmetic.
               </p>
             </div>
             <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-white/[0.03] p-1">

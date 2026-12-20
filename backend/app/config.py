@@ -5,7 +5,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = BASE_DIR / "data"
+# AWS Lambda mounts /var/task read-only; only /tmp is writable at runtime.
+_DEFAULT_DATA_DIR = Path("/tmp/andaaz-se-data") if os.getenv("AWS_LAMBDA_FUNCTION_NAME") else BASE_DIR / "data"
+DATA_DIR = Path(os.getenv("DATA_DIR", str(_DEFAULT_DATA_DIR)))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 
@@ -33,10 +35,7 @@ class Settings:
     def effective_mode(self) -> str:
         if self.has_aws_credentials and (self.s3_bucket or self.dynamo_table or self.use_bedrock):
             return "aws-live"
-        if self.localstack_endpoint:
-            return "local-strands"
         return "local-strands"
 
 
 settings = Settings()
-

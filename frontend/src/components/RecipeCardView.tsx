@@ -41,8 +41,8 @@ export function RecipeCardView({ session, servings }: RecipeCardViewProps) {
   return (
     <div className="space-y-4">
       <div className="no-print flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-slate-300">
-          Editorial warm-cream printable card — styled to screenshot cleanly for family WhatsApp groups or your demo video.
+        <p className="text-xs text-zinc-400">
+          Print to PDF or share in your family group.
         </p>
           <div className="flex items-center gap-2">
             <button
@@ -156,7 +156,7 @@ export function RecipeCardView({ session, servings }: RecipeCardViewProps) {
           {session.cues.slice(0, 3).map((cue) => (
             <div key={cue.id} className="rounded-xl border border-stone-300 bg-white/80 p-3.5">
               <div className="flex items-center justify-between text-[10px]">
-                <span className="font-mono-hud font-semibold uppercase text-rose-700">“{cue.vaguePhrase}”</span>
+                <span className="font-mono-num font-semibold uppercase text-rose-700">“{cue.vaguePhrase}”</span>
                 {cue.status === 'family-verified' && (
                   <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
                     <ShieldCheck className="h-3 w-3" /> Verified

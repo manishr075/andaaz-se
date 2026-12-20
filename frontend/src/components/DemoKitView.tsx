@@ -115,7 +115,7 @@ export function DemoKitView() {
             <div>
               <h3 className="text-base font-semibold text-white">2:05 Demo Video Script (Under 3:00 Limit)</h3>
               <p className="text-xs text-zinc-400">
-                Paste VO lines into ElevenLabs or record your voice; screen-record the app over a cream canvas.
+                Record your own voice or TTS over the screen capture; pair with the opening and closing frames above.
               </p>
             </div>
           </div>

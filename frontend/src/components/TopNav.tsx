@@ -143,7 +143,7 @@ export function TopNav({ route, onNavigate, awsStatus, recipeCount }: TopNavProp
             title={awsStatus.disclaimer}
             className="flex min-h-[36px] items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-xs font-medium text-zinc-300 transition hover:border-white/20 hover:text-white"
           >
-            <span className={`animate-soft-pulse h-1.5 w-1.5 rounded-full ${dotColor}`} />
+            <span className={`h-1.5 w-1.5 rounded-full ${dotColor}`} />
             <span>{statusText}</span>
           </button>
         </div>

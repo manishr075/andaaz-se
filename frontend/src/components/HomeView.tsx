@@ -12,57 +12,51 @@ export function HomeView({ sessions, onOpenSession, onDeleteSession, onGoCreate 
   return (
     <div className="space-y-16 pb-8 sm:space-y-20">
       {/* Clean Hero — 3-second clarity, zero fake preloaded records */}
-      <section className="ambient-hero rounded-3xl pt-4 pb-2 sm:pt-10">
+      <section className="ambient-hero pt-4 pb-2 sm:pt-10">
         <div className="grid items-center gap-10 lg:grid-cols-[1.08fr_0.92fr]">
           <div className="max-w-xl">
-            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-amber-500/25 bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-300">
-              Video &amp; Audio · Mobile &amp; Desktop
-            </div>
+            <p className="font-mono-num mb-4 text-xs font-medium uppercase tracking-widest text-amber-400">
+              Video &amp; audio cooking notes
+            </p>
 
             <h1 className="fluid-hero-title font-display text-white">
-              Turn &ldquo;thoda sa&rdquo;
-              <span className="mt-1 block italic text-amber-400">into a real recipe.</span>
+              When the recipe says &ldquo;thoda sa,&rdquo;
+              <span className="mt-1 block italic text-amber-400">keep the frame that shows it.</span>
             </h1>
 
             <p className="mt-5 text-[15px] leading-relaxed text-zinc-300 sm:text-lg">
-              Upload a family cooking <strong className="font-medium text-white">video</strong> or{' '}
-              <strong className="font-medium text-white">audio note</strong> straight from your phone. Andaaz Se spots vague cues, pairs them with your frames, and builds a step-by-step guide anyone can cook.
+              Upload a cooking video or a WhatsApp voice note from home. Andaaz Se pulls out the vague lines, links them to pan frames, and keeps every measurement you verify.
             </p>
 
             <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
               <button
                 type="button"
                 onClick={() => onGoCreate('video')}
-                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-amber-500 px-6 py-3 text-sm font-semibold text-zinc-950 shadow-[0_8px_28px_-8px_rgba(245,158,11,0.6)] transition hover:bg-amber-400"
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-amber-500 px-6 py-3 text-sm font-semibold text-zinc-950 transition hover:bg-amber-400"
               >
                 <Video className="h-4 w-4" />
-                Upload a Cooking Video
+                Upload video
               </button>
 
               <button
                 type="button"
                 onClick={() => onGoCreate('audio')}
-                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.05] px-5 py-3 text-sm font-medium text-zinc-100 transition hover:border-white/25 hover:bg-white/[0.09]"
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-5 py-3 text-sm font-medium text-zinc-100 transition hover:border-white/25 hover:bg-white/[0.08]"
               >
                 <AudioLines className="h-4 w-4 text-emerald-400" />
-                Upload an Audio Note
+                Upload audio
               </button>
             </div>
           </div>
 
-          {/* Editorial visual cover (artwork only, not a fake database record) */}
-          <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-zinc-900 shadow-[0_28px_60px_-20px_rgba(0,0,0,0.8)]">
+          <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-zinc-900">
             <img
               src="/img/hero-cooking.jpg"
-              alt="Warm winter gajar ka halwa served in a brass katori with chai"
+              alt="Gajar ka halwa in a brass katori next to chai"
               className="aspect-[4/3] w-full object-cover"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#0b0d12]/80 via-transparent to-transparent" />
-            <div className="absolute inset-x-4 bottom-4 rounded-2xl border border-white/15 bg-[#12151d]/85 p-4 backdrop-blur-md">
-              <p className="text-xs font-medium uppercase tracking-wider text-amber-300">Built for family kitchens</p>
-              <p className="mt-1 text-sm text-zinc-100">
-                Supports MP4, MOV, WebM videos and MP3, WAV, M4A, OGG, WhatsApp voice notes.
-              </p>
+            <div className="border-t border-white/10 bg-[#12151d] px-4 py-3 text-xs text-zinc-400">
+              Accepts MP4, MOV, WebM videos and MP3, WAV, M4A, OGG, or WhatsApp OPUS voice notes.
             </div>
           </div>
         </div>

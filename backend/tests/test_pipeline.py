@@ -113,3 +113,5 @@ def test_full_live_lifecycle_upload_analyze_verify_photo_delete() -> None:
     dl = client.delete(f"/api/sessions/{sess['id']}")
     assert dl.status_code == 200
     assert client.get(f"/api/sessions/{sess['id']}").status_code == 404
+    # Orphaned local media file must be deleted when its session is removed
+    assert client.get(meta["url"]).status_code == 404

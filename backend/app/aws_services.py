@@ -98,19 +98,38 @@ class SessionStore:
         self._write_local(data)
         return session
 
-    def delete_session(self, session_id: str) -> bool:
+    def delete_session(self, session_id: str) -> dict[str, Any] | None:
+        existing = self.get_session(session_id)
+        if existing is None:
+            return None
         if self._table is not None:
             try:
                 self._table.delete_item(Key={"id": session_id})
-                return True
+                self._cleanup_local_media(existing)
+                return existing
             except (BotoCoreError, ClientError):
                 pass
         data = self._read_local()
         if session_id in data:
             del data[session_id]
             self._write_local(data)
-            return True
-        return False
+            self._cleanup_local_media(existing)
+            return existing
+        return None
+
+    @staticmethod
+    def _cleanup_local_media(session: dict[str, Any]) -> None:
+        """Delete orphaned local uploaded media files when a session is removed."""
+        for key in ("videoUrl", "audioUrl"):
+            url = str(session.get(key) or "")
+            if "/api/media/" in url:
+                fname = url.rsplit("/api/media/", 1)[-1].split("?")[0]
+                candidate = (MEDIA_DIR / fname).resolve()
+                if str(candidate).startswith(str(MEDIA_DIR.resolve())) and candidate.exists():
+                    try:
+                        candidate.unlink()
+                    except OSError:
+                        pass
 
 
 store = SessionStore()
@@ -155,6 +174,20 @@ def upload_file_to_s3(local_bytes: bytes, key: str, content_type: str) -> str | 
         s3 = boto3.client("s3", **_boto_kwargs())
         s3.put_object(Bucket=settings.s3_bucket, Key=key, Body=local_bytes, ContentType=content_type)
         return f"s3://{settings.s3_bucket}/{key}"
+    except (BotoCoreError, ClientError):
+        return None
+
+
+def get_s3_presigned_get(key: str, expires_in: int = 3600) -> str | None:
+    if not settings.s3_bucket or not (settings.has_aws_credentials or settings.localstack_endpoint):
+        return None
+    try:
+        s3 = boto3.client("s3", **_boto_kwargs())
+        return s3.generate_presigned_url(
+            "get_object",
+            Params={"Bucket": settings.s3_bucket, "Key": key},
+            ExpiresIn=expires_in,
+        )
     except (BotoCoreError, ClientError):
         return None
 

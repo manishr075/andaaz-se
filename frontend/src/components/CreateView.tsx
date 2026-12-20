@@ -3,7 +3,7 @@ import {
   Video,
   AudioLines,
   UploadCloud,
-  Sparkles,
+  ArrowRight,
   Loader2,
   AlertCircle,
   ImagePlus,
@@ -15,6 +15,7 @@ import type { AwsStatus, MediaType, RecipeSession } from '../types';
 import {
   analyzeSession,
   pollTranscribeApi,
+  requestS3UploadUrl,
   startTranscribeApi,
   uploadMediaFile,
 } from '../lib/api';
@@ -67,6 +68,7 @@ export function CreateView({ initialMode = 'video', awsStatus, onSessionCreated 
   const [frames, setFrames] = useState<string[]>([]);
   const [peaks, setPeaks] = useState<number[]>([]);
   const [uploadedS3Uri, setUploadedS3Uri] = useState<string | null>(null);
+  const [persistedPlayUrl, setPersistedPlayUrl] = useState<string>('');
 
   const [processing, setProcessing] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
@@ -84,6 +86,7 @@ export function CreateView({ initialMode = 'video', awsStatus, onSessionCreated 
     setFrames([]);
     setPeaks([]);
     setUploadedS3Uri(null);
+    setPersistedPlayUrl('');
     setStatusNote('');
     setError('');
   };
@@ -131,7 +134,7 @@ export function CreateView({ initialMode = 'video', awsStatus, onSessionCreated 
   const handleOptionalPhoto = async (file: File | null) => {
     if (!file) return;
     try {
-      const dataUrl = await fileToCompactDataUrl(file, 720);
+      const dataUrl = await fileToCompactDataUrl(file, 480);
       setFrames((prev) => [...prev.slice(0, 5), dataUrl]);
     } catch {
       setError('Could not load that image.');
@@ -149,6 +152,41 @@ export function CreateView({ initialMode = 'video', awsStatus, onSessionCreated 
     }
   };
 
+  const uploadOnce = async (file: File): Promise<{ playUrl: string; s3Uri: string | null }> => {
+    if (persistedPlayUrl || uploadedS3Uri) {
+      return { playUrl: persistedPlayUrl, s3Uri: uploadedS3Uri };
+    }
+    // Prefer direct browser PUT to S3 presigned URL (avoids API Gateway's 10 MB body limit for phone videos)
+    const presign = await requestS3UploadUrl(file.name, file.type || 'application/octet-stream');
+    if (presign.enabled && presign.uploadUrl && presign.s3Uri) {
+      const putRes = await fetch(presign.uploadUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': file.type || 'application/octet-stream' },
+        body: file,
+      });
+      if (putRes.ok) {
+        const cleanUrl = presign.uploadUrl.split('?')[0];
+        setUploadedS3Uri(presign.s3Uri);
+        setPersistedPlayUrl(cleanUrl);
+        return { playUrl: cleanUrl, s3Uri: presign.s3Uri };
+      }
+    }
+    // Local FastAPI fallback when S3 isn't configured
+    const up = await uploadMediaFile(file, file.name);
+    if (up) {
+      setPersistedPlayUrl(up.url);
+      if (up.s3Uri) setUploadedS3Uri(up.s3Uri);
+      return { playUrl: up.url, s3Uri: up.s3Uri || null };
+    }
+    return { playUrl: '', s3Uri: null };
+  };
+
+  const languageToTranscribeCode = (langLabel: string): string => {
+    if (langLabel.toLowerCase().includes('english (en-in)')) return 'en-IN';
+    if (langLabel.toLowerCase().includes('hinglish')) return 'auto';
+    return 'hi-IN';
+  };
+
   const handleAutoTranscribeAws = async () => {
     if (!mediaFile) {
       setError('Upload a video or audio file first.');
@@ -157,31 +195,25 @@ export function CreateView({ initialMode = 'video', awsStatus, onSessionCreated 
     setError('');
     setTranscribing(true);
     try {
-      let s3Uri = uploadedS3Uri;
-      if (!s3Uri) {
-        setStatusNote('Uploading clip to Amazon S3…');
-        const up = await uploadMediaFile(mediaFile, mediaFile.name);
-        s3Uri = up?.s3Uri || null;
-        if (s3Uri) setUploadedS3Uri(s3Uri);
-      }
-      if (!s3Uri) {
-        setError('Amazon S3 + Transcribe are not connected yet. Add your AWS credentials in backend/.env (see README), or paste/import a transcript below.');
+      setStatusNote('Uploading file to Amazon S3…');
+      const uploaded = await uploadOnce(mediaFile);
+      if (!uploaded.s3Uri) {
+        setError('Amazon S3 + Transcribe are not configured yet. Add AWS credentials in backend/.env (or paste/import a transcript below).');
         return;
       }
       setStatusNote('Starting Amazon Transcribe job…');
-      const start = await startTranscribeApi(s3Uri, language.includes('Hinglish') ? 'auto' : 'hi-IN');
+      const start = await startTranscribeApi(uploaded.s3Uri, languageToTranscribeCode(language));
       if (!start.enabled || !start.jobName) {
         setError(start.message || 'Could not start Amazon Transcribe.');
         return;
       }
-      // Poll up to ~3 min (10s intervals)
-      for (let i = 0; i < 18; i++) {
-        setStatusNote(`Amazon Transcribe running (${start.status || 'IN_PROGRESS'})…`);
+      for (let i = 0; i < 24; i++) {
+        setStatusNote(`Transcribing on AWS (${start.status || 'IN_PROGRESS'})…`);
         await new Promise((r) => window.setTimeout(r, 5000));
         const res = await pollTranscribeApi(start.jobName);
         if (res.status === 'COMPLETED' && res.timestampedText) {
           setTranscript(res.timestampedText);
-          setStatusNote('Transcript received from Amazon Transcribe.');
+          setStatusNote('Transcript ready from Amazon Transcribe.');
           return;
         }
         if (res.status === 'FAILED' || res.status === 'UNAVAILABLE') {
@@ -202,11 +234,11 @@ export function CreateView({ initialMode = 'video', awsStatus, onSessionCreated 
       return;
     }
     if (!mediaFile && !transcript.trim()) {
-      setError('Please upload a video/audio file or add the spoken recipe lines.');
+      setError('Upload a video/audio file or paste the spoken recipe lines.');
       return;
     }
     if (!transcript.trim()) {
-      setError('Please add the spoken lines below (or run Amazon Transcribe when live AWS is connected).');
+      setError('Add the spoken lines below, import an .srt/.txt file, or run Auto-Transcribe when AWS is connected.');
       return;
     }
 
@@ -215,10 +247,10 @@ export function CreateView({ initialMode = 'video', awsStatus, onSessionCreated 
     const effectiveMediaType: MediaType = mode === 'audio' ? 'audio' : mediaFile ? 'video' : 'text';
 
     try {
-      let persistedUrl = '';
-      if (mediaFile && awsStatus.backendConnected) {
-        const up = await uploadMediaFile(mediaFile, mediaFile.name);
-        if (up) persistedUrl = up.url;
+      let persistedUrl = persistedPlayUrl;
+      if (mediaFile && awsStatus.backendConnected && !persistedUrl) {
+        const up = await uploadOnce(mediaFile);
+        persistedUrl = up.playUrl;
       }
 
       const finalVideoUrl = effectiveMediaType === 'video' ? persistedUrl || mediaPreviewUrl : '';
@@ -471,12 +503,12 @@ export function CreateView({ initialMode = 'video', awsStatus, onSessionCreated 
           </div>
         )}
 
-        <button
+      <button
           type="submit"
           disabled={submitting || transcribing}
-          className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-5 py-3.5 text-sm font-semibold text-zinc-950 shadow-[0_8px_28px_-8px_rgba(245,158,11,0.55)] transition hover:bg-amber-400 disabled:opacity-60"
+          className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-5 py-3.5 text-sm font-semibold text-zinc-950 transition hover:bg-amber-400 disabled:opacity-60"
         >
-          {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+          {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
           {awsStatus.backendConnected ? 'Analyze & Save Recipe' : 'Analyze Locally'}
         </button>
       </form>

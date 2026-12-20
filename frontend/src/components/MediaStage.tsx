@@ -181,6 +181,13 @@ export function MediaStage({
           aria-valuenow={Math.round(currentTime)}
           tabIndex={0}
           onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            const rect = e.currentTarget.getBoundingClientRect();
+            const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+            onSeek(ratio * duration);
+          }}
+          onPointerMove={(e) => {
+            if (e.buttons !== 1) return;
             const rect = e.currentTarget.getBoundingClientRect();
             const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
             onSeek(ratio * duration);

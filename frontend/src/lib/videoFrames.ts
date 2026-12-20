@@ -40,8 +40,9 @@ export async function extractKeyframesFromVideo(
   });
 
   const durationSec = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 30;
-  const count = Math.max(2, Math.min(targetCount, 8));
-  const width = 480;
+  const count = Math.max(2, Math.min(targetCount, 6));
+  // Keep thumbnails compact (360px, q=0.6) so 6 frames stay safely under DynamoDB's 400 KB item limit
+  const width = 360;
   const ratio = video.videoHeight && video.videoWidth ? video.videoHeight / video.videoWidth : 9 / 16;
   const height = Math.max(120, Math.round(width * ratio));
 
@@ -63,7 +64,7 @@ export async function extractKeyframesFromVideo(
       video.currentTime = seekSec;
     });
     ctx.drawImage(video, 0, 0, width, height);
-    frames.push(canvas.toDataURL('image/jpeg', 0.72));
+    frames.push(canvas.toDataURL('image/jpeg', 0.6));
   }
 
   return { durationSec: Math.round(durationSec * 10) / 10, frames, objectUrl };
@@ -130,7 +131,7 @@ export async function readAudioMetadataAndWaveform(
   return { durationSec, peaks: fallbackPeaks, objectUrl };
 }
 
-export async function fileToCompactDataUrl(file: File, maxWidth = 720): Promise<string> {
+export async function fileToCompactDataUrl(file: File, maxWidth = 480): Promise<string> {
   const bitmapUrl = URL.createObjectURL(file);
   try {
     const img = new Image();
@@ -146,7 +147,7 @@ export async function fileToCompactDataUrl(file: File, maxWidth = 720): Promise<
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas unavailable');
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL('image/jpeg', 0.78);
+    return canvas.toDataURL('image/jpeg', 0.65);
   } finally {
     URL.revokeObjectURL(bitmapUrl);
   }

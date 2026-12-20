@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from .aws_services import (
     MEDIA_DIR,
     create_presigned_upload,
+    get_s3_presigned_get,
     get_transcribe_job_result,
     start_transcribe_job,
     store,
@@ -134,21 +135,26 @@ def get_session(session_id: str) -> dict[str, Any]:
 
 @app.post("/api/sessions/upload-media")
 async def upload_media(file: UploadFile = File(...)) -> dict[str, Any]:
-    """Save an uploaded video, audio voice note, or photo locally — and push to S3 automatically if live AWS is configured."""
+    """Save uploaded media locally (or S3 on AWS Lambda) and return a playable URL."""
     suffix = Path(file.filename or "clip.mp4").suffix.lower()
     if suffix not in ALLOWED_MEDIA_EXTS:
         raise HTTPException(status_code=400, detail=f"Unsupported file format '{suffix}'. Upload MP4, WebM, MOV, MP3, WAV, M4A, OGG, or an image.")
     content = await file.read()
     if len(content) > MAX_UPLOAD_BYTES:
-        raise HTTPException(status_code=413, detail="File exceeds 80 MB local limit.")
+        raise HTTPException(status_code=413, detail="File exceeds 80 MB limit.")
     safe_name = f"{uuid.uuid4().hex[:12]}{suffix}"
-    dest = MEDIA_DIR / safe_name
-    dest.write_bytes(content)
     is_audio = suffix in {".mp3", ".wav", ".m4a", ".ogg", ".opus", ".aac"} or (file.content_type or "").startswith("audio/")
     is_image = suffix in {".jpg", ".jpeg", ".png", ".webp"} or (file.content_type or "").startswith("image/")
-    s3_uri = upload_file_to_s3(content, f"uploads/{safe_name}", file.content_type or "application/octet-stream")
+    s3_key = f"uploads/{safe_name}"
+    s3_uri = upload_file_to_s3(content, s3_key, file.content_type or "application/octet-stream")
+    if s3_uri:
+        # Return a presigned GET URL so playback works seamlessly across phones and Lambda restarts
+        play_url = get_s3_presigned_get(s3_key, expires_in=86400) or f"/api/media/{safe_name}"
+    else:
+        (MEDIA_DIR / safe_name).write_bytes(content)
+        play_url = f"/api/media/{safe_name}"
     return {
-        "url": f"/api/media/{safe_name}",
+        "url": play_url,
         "filename": safe_name,
         "mediaType": "image" if is_image else ("audio" if is_audio else "video"),
         "bytes": len(content),
@@ -159,7 +165,7 @@ async def upload_media(file: UploadFile = File(...)) -> dict[str, Any]:
 @app.delete("/api/sessions/{session_id}")
 def delete_session(session_id: str) -> dict[str, Any]:
     removed = store.delete_session(session_id)
-    if not removed:
+    if removed is None:
         raise HTTPException(status_code=404, detail="Session not found")
     return {"ok": True, "deletedId": session_id}
 
