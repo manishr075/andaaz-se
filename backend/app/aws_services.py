@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import urllib.request
+import uuid
 from typing import Any
 
 import boto3
@@ -143,20 +144,27 @@ def create_presigned_upload(filename: str, content_type: str = "video/mp4") -> d
             "message": "S3 not configured yet — file saved securely on your local server.",
         }
     safe_file = filename.replace(" ", "_")
-    key = f"uploads/{safe_file}"
+    key = f"uploads/{uuid.uuid4().hex[:8]}_{safe_file}"
     try:
         s3 = boto3.client("s3", **_boto_kwargs())
-        url = s3.generate_presigned_url(
+        upload_url = s3.generate_presigned_url(
             "put_object",
             Params={"Bucket": settings.s3_bucket, "Key": key, "ContentType": content_type},
             ExpiresIn=900,
+        )
+        # Bucket stays private (BlockPublicAccess=true); return a signed GET URL for playback
+        playback_url = s3.generate_presigned_url(
+            "get_object",
+            Params={"Bucket": settings.s3_bucket, "Key": key},
+            ExpiresIn=604800,
         )
         return {
             "enabled": True,
             "mode": "localstack-s3" if settings.localstack_endpoint else "aws-s3",
             "bucket": settings.s3_bucket,
             "key": key,
-            "uploadUrl": url,
+            "uploadUrl": upload_url,
+            "playbackUrl": playback_url,
             "s3Uri": f"s3://{settings.s3_bucket}/{key}",
         }
     except (BotoCoreError, ClientError) as exc:

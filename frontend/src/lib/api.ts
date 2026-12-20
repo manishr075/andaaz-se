@@ -188,6 +188,7 @@ export async function requestS3UploadUrl(filename: string, contentType: string):
   enabled: boolean;
   mode: string;
   uploadUrl?: string;
+  playbackUrl?: string;
   s3Uri?: string;
   message?: string;
 }> {

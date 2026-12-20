@@ -165,10 +165,10 @@ export function CreateView({ initialMode = 'video', awsStatus, onSessionCreated 
         body: file,
       });
       if (putRes.ok) {
-        const cleanUrl = presign.uploadUrl.split('?')[0];
+        const playUrl = presign.playbackUrl || presign.uploadUrl.split('?')[0];
         setUploadedS3Uri(presign.s3Uri);
-        setPersistedPlayUrl(cleanUrl);
-        return { playUrl: cleanUrl, s3Uri: presign.s3Uri };
+        setPersistedPlayUrl(playUrl);
+        return { playUrl, s3Uri: presign.s3Uri };
       }
     }
     // Local FastAPI fallback when S3 isn't configured
