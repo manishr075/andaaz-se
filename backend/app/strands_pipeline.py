@@ -102,7 +102,16 @@ def align_cues_with_frames(
     """Deterministically align each vague transcript cue to its nearest extracted video keyframe
     and preceding comparison frame (before → after visual check)."""
     if not frame_urls:
-        frame_urls = ["/sample/frames/stage_01_prep.jpg"]
+        return [
+            {
+                **hit,
+                "id": f"cue-{i + 1:02d}",
+                "frameIndex": -1,
+                "frameUrl": "",
+                "previousFrameUrl": "",
+            }
+            for i, hit in enumerate(vague_hits)
+        ]
     n = len(frame_urls)
     safe_dur = max(duration_sec, 1.0)
     aligned: list[dict[str, Any]] = []
@@ -208,14 +217,7 @@ def run_strands_analysis(
     effective_duration = max(duration_sec, max(s["endSec"] for s in segments), 12.0)
     normalized_media = media_type if media_type in ("video", "audio", "text") else "video"
     is_audio_only = normalized_media == "audio" or (not video_url and bool(audio_url))
-
-    if not frame_urls and not is_audio_only:
-        frame_urls = [
-            "/sample/frames/stage_01_prep.jpg",
-            "/sample/frames/stage_02_ghee.jpg",
-            "/sample/frames/stage_03_saute.jpg",
-            "/sample/frames/stage_04_milk.jpg",
-        ]
+    # Never inject fake sample images when the user uploads a real recipe without video frames.
 
     # Step 1: Execute Strands tool `detect_vague_phrases`
     t1 = time.perf_counter()
@@ -436,17 +438,18 @@ def run_strands_analysis(
                     "note": "Auto-detected from transcript — confirm exact bowl/spoon size during review.",
                 }
             )
+    # Add one subtle fallback ingredient note when no pantry token matched
     if not ingredients:
         ingredients.append(
             {
                 "id": "ing-custom-1",
-                "name": "Primary dish ingredient",
-                "hindiName": "Mukhya samagri",
-                "baseGramsOrMl": 500,
-                "unit": "g",
-                "displayApprox": "Verify from video frame",
+                "name": "Primary dish ingredients",
+                "hindiName": "Verify from clip",
+                "baseGramsOrMl": 1,
+                "unit": "batch",
+                "displayApprox": "Add exact measure on cue card",
                 "vaguePhrase": "andaaz se",
-                "note": "No standard Indian pantry keyword detected; add exact gram estimates below.",
+                "note": "No standard ingredient keyword detected in transcript — adjust servings or note quantities in Edit.",
             }
         )
 

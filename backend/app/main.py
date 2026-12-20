@@ -16,9 +16,11 @@ from pydantic import BaseModel, Field
 from .aws_services import (
     MEDIA_DIR,
     create_presigned_upload,
+    get_transcribe_job_result,
     start_transcribe_job,
     store,
     synthesize_polly_mp3,
+    upload_file_to_s3,
 )
 from .config import settings
 from .strands_pipeline import run_strands_analysis, scale_recipe_ingredients
@@ -132,8 +134,8 @@ def get_session(session_id: str) -> dict[str, Any]:
 
 @app.post("/api/sessions/upload-media")
 async def upload_media(file: UploadFile = File(...)) -> dict[str, Any]:
-    """Save an uploaded video, audio voice note, or snapshot image locally so playback survives refresh."""
-    suffix = Path(file.filename or "clip.webm").suffix.lower()
+    """Save an uploaded video, audio voice note, or photo locally — and push to S3 automatically if live AWS is configured."""
+    suffix = Path(file.filename or "clip.mp4").suffix.lower()
     if suffix not in ALLOWED_MEDIA_EXTS:
         raise HTTPException(status_code=400, detail=f"Unsupported file format '{suffix}'. Upload MP4, WebM, MOV, MP3, WAV, M4A, OGG, or an image.")
     content = await file.read()
@@ -144,12 +146,22 @@ async def upload_media(file: UploadFile = File(...)) -> dict[str, Any]:
     dest.write_bytes(content)
     is_audio = suffix in {".mp3", ".wav", ".m4a", ".ogg", ".opus", ".aac"} or (file.content_type or "").startswith("audio/")
     is_image = suffix in {".jpg", ".jpeg", ".png", ".webp"} or (file.content_type or "").startswith("image/")
+    s3_uri = upload_file_to_s3(content, f"uploads/{safe_name}", file.content_type or "application/octet-stream")
     return {
         "url": f"/api/media/{safe_name}",
         "filename": safe_name,
         "mediaType": "image" if is_image else ("audio" if is_audio else "video"),
         "bytes": len(content),
+        "s3Uri": s3_uri,
     }
+
+
+@app.delete("/api/sessions/{session_id}")
+def delete_session(session_id: str) -> dict[str, Any]:
+    removed = store.delete_session(session_id)
+    if not removed:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return {"ok": True, "deletedId": session_id}
 
 
 @app.get("/api/media/{filename}")
@@ -277,6 +289,13 @@ def upload_url(req: UploadUrlRequest) -> dict[str, Any]:
 def transcribe_start(req: TranscribeStartRequest) -> dict[str, Any]:
     job_name = f"andaaz-se-{uuid.uuid4().hex[:10]}"
     return start_transcribe_job(job_name, req.s3Uri, req.languageCode)
+
+
+@app.get("/api/transcribe/{job_name}")
+def transcribe_status(job_name: str) -> dict[str, Any]:
+    if not re.match(r"^[a-zA-Z0-9._-]{3,120}$", job_name):
+        raise HTTPException(status_code=400, detail="Invalid job name")
+    return get_transcribe_job_result(job_name)
 
 
 @app.post("/api/polly/speak")

@@ -166,15 +166,13 @@ export function MediaStage({
 
           <div className="flex items-center gap-2 text-xs text-zinc-400">
             <span className={`h-2 w-2 rounded-full ${isPlaying ? 'animate-soft-pulse bg-emerald-400' : 'bg-zinc-500'}`} />
-            {session.isDemoData
-              ? 'Soft ambient placeholder tone for demo scrubbing — upload a real voice note in Create.'
-              : 'Playing your recorded audio track.'}
+            {hasRealAudio ? 'Playing your uploaded audio recording.' : 'Transcript-only recipe (no audio file attached).'}
           </div>
         </div>
       )}
 
-      {/* Calm Interactive Waveform & Transport */}
-      <div className="space-y-4 p-5">
+      {/* Calm Interactive Waveform & Touch-Friendly Transport */}
+      <div className="space-y-4 p-4 sm:p-5">
         <div
           role="slider"
           aria-label="Timeline scrubber"
@@ -182,12 +180,12 @@ export function MediaStage({
           aria-valuemax={duration}
           aria-valuenow={Math.round(currentTime)}
           tabIndex={0}
-          onClick={(e) => {
+          onPointerDown={(e) => {
             const rect = e.currentTarget.getBoundingClientRect();
             const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
             onSeek(ratio * duration);
           }}
-          className="relative flex h-12 cursor-pointer items-center gap-[3px] rounded-xl bg-white/[0.03] px-3"
+          className="relative flex h-14 cursor-pointer touch-none items-center gap-[3px] rounded-xl bg-white/[0.03] px-3 sm:h-12"
         >
           {session.waveformPeaks.map((peak, i) => {
             const barSec = (i / session.waveformPeaks.length) * duration;
@@ -222,7 +220,7 @@ export function MediaStage({
             <button
               type="button"
               onClick={() => onTogglePlay()}
-              className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-zinc-950 transition hover:bg-amber-400"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-zinc-950 transition hover:bg-amber-400"
             >
               {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
               {isPlaying ? 'Pause' : 'Play'}
@@ -232,7 +230,7 @@ export function MediaStage({
               <button
                 type="button"
                 onClick={jumpNextCue}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-sm font-medium text-zinc-200 transition hover:bg-white/[0.08]"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-sm font-medium text-zinc-200 transition hover:bg-white/[0.08]"
               >
                 <SkipForward className="h-4 w-4 text-rose-400" />
                 Next cue
@@ -262,3 +260,4 @@ export function MediaStage({
     </div>
   );
 }
+

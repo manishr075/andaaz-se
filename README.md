@@ -8,12 +8,13 @@ Every winter, thousands of students living away from home call their parents or 
 
 ### What it does
 
-Andaaz Se accepts **both cooking videos and audio-only voice notes** (plus live in-browser mic/camera recording with `MediaRecorder`) and turns them into a calm, beginner-friendly step-by-step recipe:
+Andaaz Se is a **live, mobile-first web app** (starts completely empty — no preloaded fake recipes) that accepts **cooking videos and audio voice notes** from phones or laptops:
 
-* **Home (3-second onboarding)** lets a new user choose immediately between **Dadi's Gajar ka Halwa (Video Demo)**, **Nani's Winter Masala Chai (Audio Voice-Note Demo)**, or uploading/recording their own clip.
-* **Cook Guide (`Step-by-Step`, `Ingredients`, `Transcript & AWS` tabs)** uses progressive disclosure: an adaptive **Video Player** (keyframe Before → Target comparison) or **Audio Story Mode** (warm waveform player + live quote + optional photo-snap per step), a timer, hands-free **Read Aloud** (Amazon Polly Neural when live; Web Speech API locally), deterministic **ingredient scaling** (`2 / 4 / 6 / 8` servings), and inline **Confirm / Edit** verification.
-* **Create Studio (`Upload Video` · `Upload Audio` · `Record Live`)** extracts real video keyframes via `<canvas>`, decodes real audio waveforms via Web Audio API, supports **MP3 / WAV / M4A / OGG / OPUS / WebM / MP4 / MOV**, saves uploads locally (`POST /api/sessions/upload-media`) or to S3 presigned URLs, and runs the **AWS Strands Agents** `@tool` pipeline.
-* **Editorial Printable Recipe Card** formats the verified recipe (video or audio-only) on a warm cream print-ready sheet with Markdown & JSON export.
+* **Home & Saved Library** starts clean and invites you to upload your first video clip or audio note (e.g., from WhatsApp downloads, gallery, or files). Every recipe you create persists locally (or in **Amazon DynamoDB**) with delete support.
+* **Upload Studio** supports **Video** (`MP4`, `MOV`, `WebM` — real keyframe extraction via `<canvas>` + Web Audio waveform) and **Audio** (`MP3`, `WAV`, `M4A`, `OGG`, `OPUS`, `AAC` — decoded waveform + optional dish photos). You can paste commentary, import `.srt`/`.vtt`/`.txt` captions, or trigger **real Amazon Transcribe** (`hi-IN` / `en-IN` auto-detect) when AWS S3 + Transcribe are connected.
+* **Step-by-Step Cook Guide** adapts cleanly between **Video mode** (`Before → Target` frames) and **Audio mode** (quote + waveform + optional photo upload per step), with a timer, **Read Aloud** (**Amazon Polly** when live, browser speech locally), deterministic **ingredient scaling** (`2 / 4 / 6 / 8` servings), and **Confirm / Edit** verification.
+* **Mobile-ready UX** includes a thumb-friendly bottom navigation bar, `44px+` touch targets, touch-scrubbable waveform, safe-area insets, and a PWA `manifest.webmanifest`.
+* **Printable Recipe Card** exports any saved recipe as PDF, Markdown, or JSON.
 
 ### Who it's for
 

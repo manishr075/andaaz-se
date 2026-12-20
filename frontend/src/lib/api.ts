@@ -59,7 +59,10 @@ export interface AnalyzePayload {
   waveformPeaks?: number[];
 }
 
-export async function uploadMediaFile(file: Blob, filename: string): Promise<{ url: string; mediaType: string } | null> {
+export async function uploadMediaFile(
+  file: Blob,
+  filename: string,
+): Promise<{ url: string; mediaType: string; s3Uri?: string | null } | null> {
   try {
     const fd = new FormData();
     fd.append('file', file, filename);
@@ -68,13 +71,58 @@ export async function uploadMediaFile(file: Blob, filename: string): Promise<{ u
       body: fd,
     });
     if (!res.ok) return null;
-    const data = (await res.json()) as { url: string; mediaType: string };
+    const data = (await res.json()) as { url: string; mediaType: string; s3Uri?: string | null };
     return {
       url: data.url.startsWith('http') ? data.url : `${API_BASE}${data.url}`,
       mediaType: data.mediaType,
+      s3Uri: data.s3Uri,
     };
   } catch {
     return null;
+  }
+}
+
+export async function deleteSessionApi(sessionId: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE}/api/sessions/${sessionId}`, { method: 'DELETE' });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function startTranscribeApi(s3Uri: string, languageCode = 'auto'): Promise<{
+  enabled: boolean;
+  jobName?: string;
+  status?: string;
+  message?: string;
+}> {
+  try {
+    const res = await fetch(`${API_BASE}/api/transcribe/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ s3Uri, languageCode }),
+    });
+    if (!res.ok) return { enabled: false, message: `HTTP ${res.status}` };
+    return await res.json();
+  } catch {
+    return { enabled: false, message: 'Transcribe endpoint unreachable.' };
+  }
+}
+
+export async function pollTranscribeApi(jobName: string): Promise<{
+  enabled: boolean;
+  status?: string;
+  timestampedText?: string;
+  failureReason?: string;
+  message?: string;
+}> {
+  try {
+    const res = await fetch(`${API_BASE}/api/transcribe/${encodeURIComponent(jobName)}`);
+    if (!res.ok) return { enabled: false, status: 'FAILED', message: `HTTP ${res.status}` };
+    return await res.json();
+  } catch {
+    return { enabled: false, status: 'FAILED', message: 'Polling failed.' };
   }
 }
 

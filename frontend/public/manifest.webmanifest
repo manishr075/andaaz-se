@@ -1,0 +1,16 @@
+{
+  "name": "Andaaz Se",
+  "short_name": "Andaaz Se",
+  "description": "Turn family cooking videos and voice notes into step-by-step visual recipes.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b0d12",
+  "theme_color": "#f59e0b",
+  "icons": [
+    {
+      "src": "/img/hero-cooking.jpg",
+      "sizes": "1280x720",
+      "type": "image/jpeg"
+    }
+  ]
+}

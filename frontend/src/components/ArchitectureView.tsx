@@ -141,27 +141,33 @@ export function ArchitectureView({ awsStatus, session }: ArchitectureViewProps) 
       <div className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
         <div className="surface-card rounded-2xl p-6">
           <h3 className="text-base font-semibold text-white">Audit trace · {session.title}</h3>
-          <ol className="mt-4 space-y-2.5">
-            {session.trace.map((ev) => (
-              <li
-                key={ev.id}
-                className="flex items-start justify-between gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3"
-              >
-                <div className="flex items-start gap-2.5">
-                  {ev.status === 'warn' ? (
-                    <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-                  ) : (
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-                  )}
-                  <div>
-                    <div className="text-sm font-medium text-white">{ev.step}</div>
-                    <p className="mt-0.5 text-xs text-zinc-400">{ev.detail}</p>
+          {session.trace.length === 0 ? (
+            <p className="mt-4 rounded-xl border border-dashed border-white/10 p-4 text-sm text-zinc-400">
+              Upload a cooking video or audio note to inspect real Strands Agents tool timings here.
+            </p>
+          ) : (
+            <ol className="mt-4 space-y-2.5">
+              {session.trace.map((ev) => (
+                <li
+                  key={ev.id}
+                  className="flex items-start justify-between gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3"
+                >
+                  <div className="flex items-start gap-2.5">
+                    {ev.status === 'warn' ? (
+                      <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+                    ) : (
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                    )}
+                    <div>
+                      <div className="text-sm font-medium text-white">{ev.step}</div>
+                      <p className="mt-0.5 text-xs text-zinc-400">{ev.detail}</p>
+                    </div>
                   </div>
-                </div>
-                <span className="font-mono-num shrink-0 text-xs text-zinc-500">{ev.latencyMs}ms</span>
-              </li>
-            ))}
-          </ol>
+                  <span className="font-mono-num shrink-0 text-xs text-zinc-500">{ev.latencyMs}ms</span>
+                </li>
+              ))}
+            </ol>
+          )}
         </div>
 
         <div className="surface-card rounded-2xl p-6">

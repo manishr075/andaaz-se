@@ -16,6 +16,7 @@ import {
   X,
   Scale,
   AlertCircle,
+  Trash2,
 } from 'lucide-react';
 import type { AmbiguityCue, RecipeSession, RecipeStage } from '../types';
 import { formatTime, speakWithPollyOrBrowser } from '../lib/api';
@@ -32,6 +33,7 @@ interface WorkspaceViewProps {
     patch: { estimatedMeasure: string; beginnerTranslation: string; humanNote: string; status: AmbiguityCue['status'] },
   ) => Promise<void>;
   onAttachPhoto: (stageId: string, dataUrl: string) => Promise<void>;
+  onDeleteSession: (id: string) => void;
   servings: number;
   onServingsChange: (n: number) => void;
 }
@@ -52,6 +54,7 @@ export function WorkspaceView({
   onToggleStage,
   onVerifyCue,
   onAttachPhoto,
+  onDeleteSession,
   servings,
   onServingsChange,
 }: WorkspaceViewProps) {
@@ -222,6 +225,14 @@ export function WorkspaceView({
                 <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
               </div>
             )}
+            <button
+              type="button"
+              aria-label={`Delete ${session.title}`}
+              onClick={() => onDeleteSession(session.id)}
+              className="rounded-lg border border-white/10 p-2 text-zinc-400 transition hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-300"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
           </div>
           <p className="text-sm text-zinc-400">
             {session.cookName} → {session.recordedFor} · {session.totalPrepLabel}
@@ -717,3 +728,4 @@ export function WorkspaceView({
     </div>
   );
 }
+

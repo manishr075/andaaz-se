@@ -1,7 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Upload } from 'lucide-react';
 import type { AmbiguityCue, AppRoute, AwsStatus, RecipeSession } from './types';
-import { SAMPLE_CHAI_AUDIO_SESSION, SAMPLE_HALWA_SESSION, SAMPLE_SESSIONS } from './data/sampleHalwa';
-import { attachStagePhotoApi, fetchAwsStatus, fetchSessions, toggleStageApi, verifyCueApi } from './lib/api';
+import {
+  attachStagePhotoApi,
+  deleteSessionApi,
+  fetchAwsStatus,
+  fetchSessions,
+  toggleStageApi,
+  verifyCueApi,
+} from './lib/api';
 import { TopNav } from './components/TopNav';
 import { HomeView } from './components/HomeView';
 import { WorkspaceView } from './components/WorkspaceView';
@@ -10,7 +17,7 @@ import { RecipeCardView } from './components/RecipeCardView';
 import { ArchitectureView } from './components/ArchitectureView';
 import { DemoKitView } from './components/DemoKitView';
 
-const STORAGE_KEY = 'andaaz_se_sessions_v2';
+const STORAGE_KEY = 'andaaz_se_live_sessions_v1';
 
 const DEFAULT_STATUS: AwsStatus = {
   backendConnected: false,
@@ -28,42 +35,33 @@ const DEFAULT_STATUS: AwsStatus = {
   disclaimer: 'Checking backend Strands Agents connection…',
 };
 
-function loadInitialSessions(): RecipeSession[] {
+function loadSavedSessions(): RecipeSession[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return SAMPLE_SESSIONS;
+    if (!raw) return [];
     const parsed = JSON.parse(raw) as RecipeSession[];
-    if (!Array.isArray(parsed) || !parsed.length) return SAMPLE_SESSIONS;
-    // Guarantee both sample demos exist
-    const merged = [...parsed];
-    for (const s of SAMPLE_SESSIONS) {
-      if (!merged.some((m) => m.id === s.id)) merged.push(s);
-    }
-    return merged;
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
-    return SAMPLE_SESSIONS;
+    return [];
   }
 }
 
 export function App() {
   const [route, setRoute] = useState<AppRoute>('home');
   const [createMode, setCreateMode] = useState<CreateMode>('video');
-  const [sessions, setSessions] = useState<RecipeSession[]>(loadInitialSessions);
-  const [activeSessionId, setActiveSessionId] = useState<string>(SAMPLE_HALWA_SESSION.id);
+  const [sessions, setSessions] = useState<RecipeSession[]>(loadSavedSessions);
+  const [activeSessionId, setActiveSessionId] = useState<string>('');
   const [awsStatus, setAwsStatus] = useState<AwsStatus>(DEFAULT_STATUS);
   const [servings, setServings] = useState<number>(4);
 
-  const activeSession = useMemo(
-    () => sessions.find((s) => s.id === activeSessionId) || sessions[0] || SAMPLE_HALWA_SESSION,
-    [sessions, activeSessionId],
-  );
-
-  const videoDemo = sessions.find((s) => s.id === SAMPLE_HALWA_SESSION.id) || SAMPLE_HALWA_SESSION;
-  const audioDemo = sessions.find((s) => s.id === SAMPLE_CHAI_AUDIO_SESSION.id) || SAMPLE_CHAI_AUDIO_SESSION;
+  const activeSession = useMemo(() => {
+    if (!sessions.length) return null;
+    return sessions.find((s) => s.id === activeSessionId) || sessions[0];
+  }, [sessions, activeSessionId]);
 
   useEffect(() => {
-    setServings(activeSession.baseServings);
-  }, [activeSession.id, activeSession.baseServings]);
+    if (activeSession) setServings(activeSession.baseServings);
+  }, [activeSession?.id, activeSession?.baseServings]);
 
   useEffect(() => {
     try {
@@ -86,8 +84,9 @@ export function App() {
       setAwsStatus(status);
       if (status.backendConnected) {
         const remote = await fetchSessions();
-        if (!cancelled && remote && remote.length > 0) {
+        if (!cancelled && remote) {
           setSessions(remote);
+          if (remote[0]) setActiveSessionId((prev) => prev || remote[0].id);
         }
       }
     })();
@@ -101,6 +100,7 @@ export function App() {
   };
 
   const handleToggleStage = async (stageId: string) => {
+    if (!activeSession) return;
     updateSessionLocal({
       ...activeSession,
       stages: activeSession.stages.map((st) =>
@@ -117,6 +117,7 @@ export function App() {
     cueId: string,
     patch: { estimatedMeasure: string; beginnerTranslation: string; humanNote: string; status: AmbiguityCue['status'] },
   ) => {
+    if (!activeSession) return;
     updateSessionLocal({
       ...activeSession,
       cues: activeSession.cues.map((c) =>
@@ -152,6 +153,7 @@ export function App() {
   };
 
   const handleAttachPhoto = async (stageId: string, dataUrl: string) => {
+    if (!activeSession) return;
     updateSessionLocal({
       ...activeSession,
       stages: activeSession.stages.map((st) => (st.id === stageId ? { ...st, frameUrl: dataUrl } : st)),
@@ -163,25 +165,80 @@ export function App() {
     }
   };
 
+  const handleDeleteSession = async (id: string) => {
+    setSessions((prev) => {
+      const next = prev.filter((s) => s.id !== id);
+      if (activeSessionId === id) setActiveSessionId(next[0]?.id || '');
+      return next;
+    });
+    if (awsStatus.backendConnected) {
+      await deleteSessionApi(id);
+    }
+  };
+
   const handleSessionCreated = (created: RecipeSession) => {
     setSessions((prev) => [created, ...prev.filter((s) => s.id !== created.id)]);
     setActiveSessionId(created.id);
     setRoute('workspace');
   };
 
-  return (
-    <div className="min-h-screen bg-[#0b0d12] text-zinc-100">
-      <TopNav route={route} onNavigate={setRoute} awsStatus={awsStatus} />
+  const renderEmptyState = (heading: string) => (
+    <div className="surface-card mx-auto my-8 max-w-lg rounded-3xl p-8 text-center">
+      <h2 className="font-display text-3xl text-white">{heading}</h2>
+      <p className="mt-2 text-sm leading-relaxed text-zinc-400">
+        Andaaz Se starts completely clean — upload a real cooking video or audio note to build your first guide.
+      </p>
+      <button
+        type="button"
+        onClick={() => {
+          setCreateMode('video');
+          setRoute('create');
+        }}
+        className="mt-6 inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-amber-400"
+      >
+        <Upload className="h-4 w-4" />
+        Upload video or audio
+      </button>
+    </div>
+  );
 
-      <main className="mx-auto max-w-6xl px-5 py-8">
+  const fallbackSessionForArch: RecipeSession = activeSession || {
+    id: 'none',
+    title: 'No recipe uploaded yet',
+    subtitle: '',
+    cookName: '',
+    recordedFor: '',
+    city: '',
+    baseServings: 4,
+    totalPrepLabel: '',
+    videoDurationSec: 0,
+    videoUrl: '',
+    language: 'Hinglish',
+    isDemoData: false,
+    dataLabel: 'Ready',
+    createdAt: '',
+    executionMode: awsStatus.mode,
+    ingredients: [],
+    stages: [],
+    cues: [],
+    waveformPeaks: [],
+    trace: [],
+    awsContext: { region: awsStatus.region, strandsModel: 'Strands Agents SDK' },
+  };
+
+  return (
+    <div className="min-h-screen bg-[#0b0d12] pb-20 text-zinc-100 md:pb-0">
+      <TopNav route={route} onNavigate={setRoute} awsStatus={awsStatus} recipeCount={sessions.length} />
+
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-5 sm:py-8">
         {route === 'home' && (
           <HomeView
-            videoDemo={videoDemo}
-            audioDemo={audioDemo}
+            sessions={sessions}
             onOpenSession={(id) => {
               setActiveSessionId(id);
               setRoute('workspace');
             }}
+            onDeleteSession={handleDeleteSession}
             onGoCreate={(m) => {
               setCreateMode(m || 'video');
               setRoute('create');
@@ -189,18 +246,22 @@ export function App() {
           />
         )}
 
-        {route === 'workspace' && (
-          <WorkspaceView
-            sessions={sessions}
-            session={activeSession}
-            onSelectSession={(id) => setActiveSessionId(id)}
-            onToggleStage={handleToggleStage}
-            onVerifyCue={handleVerifyCue}
-            onAttachPhoto={handleAttachPhoto}
-            servings={servings}
-            onServingsChange={setServings}
-          />
-        )}
+        {route === 'workspace' &&
+          (activeSession ? (
+            <WorkspaceView
+              sessions={sessions}
+              session={activeSession}
+              onSelectSession={(id) => setActiveSessionId(id)}
+              onToggleStage={handleToggleStage}
+              onVerifyCue={handleVerifyCue}
+              onAttachPhoto={handleAttachPhoto}
+              onDeleteSession={handleDeleteSession}
+              servings={servings}
+              onServingsChange={setServings}
+            />
+          ) : (
+            renderEmptyState('Your recipe guide is empty')
+          ))}
 
         {route === 'create' && (
           <CreateView
@@ -210,15 +271,22 @@ export function App() {
           />
         )}
 
-        {route === 'card' && <RecipeCardView session={activeSession} servings={servings} />}
+        {route === 'card' &&
+          (activeSession ? (
+            <RecipeCardView session={activeSession} servings={servings} />
+          ) : (
+            renderEmptyState('No recipe card yet')
+          ))}
 
-        {route === 'architecture' && <ArchitectureView awsStatus={awsStatus} session={activeSession} />}
+        {route === 'architecture' && (
+          <ArchitectureView awsStatus={awsStatus} session={fallbackSessionForArch} />
+        )}
 
         {route === 'demo-kit' && <DemoKitView />}
       </main>
 
       <footer className="no-print border-t border-white/[0.06] py-6 text-center text-xs text-zinc-500">
-        Andaaz Se · Built on AWS Strands Agents for WinterHacks 2026 (WeMakeDevs × AWS Builder Center)
+        Andaaz Se · Built on AWS Strands Agents for WinterHacks 2026
       </footer>
     </div>
   );
