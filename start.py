@@ -8,9 +8,20 @@ import sys
 
 def main():
     backend = Path(__file__).resolve().parent / "backend"
+    frontend = backend.parent / "frontend"
+    if not (frontend / "dist/index.html").exists():
+        if not shutil.which("npm"):
+            raise SystemExit("Install Node.js and npm for the first frontend build.")
+        subprocess.run(["npm", "ci", "--no-audit", "--no-fund"], cwd=frontend, check=True)
+        subprocess.run(["npm", "run", "build"], cwd=frontend, check=True)
     os.chdir(backend)
+    speech = "--speech" in sys.argv
+    if speech:
+        sys.argv.remove("--speech")
+        if not shutil.which("uv"):
+            raise SystemExit("Install uv to start with --speech.")
     if shutil.which("uv"):
-        command = ["uv", "run", "--frozen", "--python", "3.12", "python", "serve.py"]
+        command = ["uv", "run", "--frozen", "--python", "3.12", *(["--with", "faster-whisper>=1.1,<2", "--with", "socksio"] if speech else []), "python", "serve.py"]
     else:
         if sys.version_info < (3, 11):
             raise SystemExit("Install Python 3.12 or uv and run again.")

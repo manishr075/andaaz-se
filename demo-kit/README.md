@@ -1,9 +1,20 @@
-# Two-minute walkthrough
+# Record a winter recipe in under three minutes
 
-Use a short recording you have permission to share. Keep personal details, access keys and server terminals out of the recording.
+Use a recording you have permission to show. Keep terminal windows, keys and private links off screen. Rehearse with the local model downloaded. Use the real transcript, timings and answers from the clip.
 
-1. **0–15 seconds** — Play the moment someone says “thoda sa”. Pause on the spoon. Explain why someone making the dish for the first time needs more than those words.
-2. **15–40 seconds** — Upload the clip. Import its actual captions or type the spoken steps. Show the AWS transcription option only if it is configured and working.
-3. **40–75 seconds** — Select the flagged step, move to the best frame and save it. Record the cook’s confirmed answer and update the matching ingredient.
-4. **75–100 seconds** — Change servings. Show the original line alongside the scaled ingredients. Open the printable card and reload the recipe to show persistence.
-5. **100–120 seconds** — Open the kitchen settings. Explain that Strands tools find unclear wording and align sample frames. Mention only the AWS services actually used. Close with the optional illustration in this folder.
+| Time | What to show |
+| --- | --- |
+| 0–15 s | Play the moment the cook adds ghee to winter halwa. Ask how much “thoda sa” meant. |
+| 15–45 s | Upload the clip, select Transcribe locally and check the words. Label any time cut. Whisper runs on the kitchen computer. |
+| 45–85 s | Save, select the flagged step and compare nearby frames. Pin the actual spoon gesture and record the cook’s answer. Leave an unknown open. |
+| 85–115 s | Link a measured ingredient and double servings. Compare the updated amount with the unchanged words. |
+| 115–140 s | Expand AWS Strands. Show the real tool timings. Explain that detection uses phrase rules and matching uses time. The cook verifies the quantity. |
+| 140–155 s | Open the cookbook card and reload it to show the saved frame and answer. |
+
+## Short write-up
+
+A first-time cook recreating a family winter dish can miss what a relative showed with a spoon. Andaaz Se pairs spoken instructions with frames from the recording and keeps confirmed quantities alongside the original words. The recipe stays editable, printable and usable for a different batch size.
+
+React samples video and displays the book. FastAPI can run Faster Whisper locally. AWS Strands SDK tools identify unclear phrases, associate cues with sampled frames and scale measured ingredients. The cook picks a close-up and verifies the amount. The local edition stores recipes and media on the kitchen computer.
+
+AI assistance included OpenAI ChatGPT/Codex for code, testing and documentation. Add any other tools used and verify asset permissions before submitting. Only describe services actually shown in the recording.

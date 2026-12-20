@@ -47,7 +47,7 @@ def media_name(url: str) -> str:
 def playback(session: dict) -> dict:
     result = dict(session)
     if settings.s3_bucket:
-        for field in ("audioUrl", "videoUrl"):
+        for field in ("audioUrl", "videoUrl", "voice", "movie"):
             uri = result.get(field)
             if uri:
                 name = media_name(uri)
@@ -174,8 +174,11 @@ class SessionStore:
                 data = self._read_local()
                 del data[sid]
                 self._write_local(data)
-            uri = existing.get("videoUrl") or existing.get("audioUrl")
-            if uri and not any(uri in (s.get("videoUrl"), s.get("audioUrl")) for s in self.list_sessions()):
+            fields = ("videoUrl","audioUrl","voice","movie")
+            retained = {s.get(k) for s in self.list_sessions() for k in fields}
+            for uri in {existing.get(k) for k in fields} - retained:
+                if not uri:
+                    continue
                 name = media_name(uri)
                 if settings.s3_bucket:
                     _s3().delete_object(Bucket=settings.s3_bucket, Key=f"uploads/{name}")

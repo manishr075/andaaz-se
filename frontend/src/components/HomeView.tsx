@@ -20,32 +20,32 @@ export function HomeView({showHero, library, go, remove, busy}: Props) {
   const [search, setSearch] = useState('');
   const filtered = library.filter(s => (s.title + ' ' + s.cookName).toLowerCase().includes(search.toLowerCase().trim()));
   return <>
-    {showHero && <section className="hero">
-      <div className="intro">
-        <p className="eyebrow ornament">The family cookbook</p>
-        <h1>How much is<br/><em>“thoda sa”?</em></h1>
-        <p className="lede">Turn a cooking video or voice note from home into a recipe. Keep the original words, save the right frame and fill in the missing measures.</p>
-        <div className="actions">
-          <button className="primary" onClick={() => go('new/video')}><Video/>Upload video</button>
-          <button onClick={() => go('new/audio')}><AudioLines/>Upload audio</button>
-        </div>
-        <button className="bare accent" onClick={() => go('new/text')}>Start with written steps <ArrowRight/></button>
+    {showHero && <section className="folio opening">
+      <div className="leftpage">
+        <div className="rune">✧　 Family cookbook　 ✧</div>
+        <h1>Andaaz Se</h1>
+        <div className="halwa" role="img" aria-label="Gajar ka halwa"/>
+        <button onClick={()=>go('recipes')}><BookOpen/>Contents · {library.length}</button>
       </div>
-      <figure className="cover"><img src="/img/hero-cooking.jpg" alt="Gajar ka halwa and a glass of chai on a kitchen counter" />
-        <figcaption><span>Gajar ka halwa</span><span className="hairline" />Winter in a bowl</figcaption>
-      </figure>
+      <div className="rightpage">
+        <h2>Add a recipe</h2>
+        <button onClick={()=>go('new/video')}><Video/>Upload video</button>
+        <button onClick={()=>go('new/audio')}><AudioLines/>Upload audio</button>
+        <button onClick={()=>go('new/text')}><FilePenLine/>Start with written steps</button>
+        {library.length>0 && <><h2>Recent recipes</h2>{library.slice(0,3).map(s=><button key={s.id} onClick={()=>go('card/'+s.id)}>{s.title} <ArrowRight/></button>)}</>}
+      </div>
     </section>}
     <section className="library">
       <div className="row wrap"><h2>{showHero ? 'Your recipes' : 'Recipe box'}{library.length > 0 && <sup>{library.length}</sup>}</h2>
         {(!showHero || !!library.length) && <button onClick={() => go('new/video')}><Plus/>Add recipe</button>}
       </div>
-      {library.length > 3 && <label className="search"><Search/><input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by dish or cook" aria-label="Search by dish or cook"/></label>}
+      {library.length > 0 && <label className="search"><Search/><input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by dish or cook" aria-label="Search by dish or cook"/></label>}
       {!library.length ? <div className="empty row">
         <BookOpen/><div><h3>Your first recipe will appear here</h3><p>Start with a recording or write down a dish you know by heart.</p></div>
         <button className="bare" aria-label="Add your first recipe" onClick={() => go('new/video')}><ArrowRight/></button>
       </div> : !filtered.length ? <p>No matching recipes.</p> : <div className="tiles">{filtered.map(s => {
         const Icon = formats[s.mediaType].icon;
-        return <article className="tile" key={s.id}><button className="bare tileLink" onClick={() => go('cook/'+s.id)}>
+        return <article className="tile" key={s.id}><button className="bare tileLink" onClick={() => go('card/'+s.id)}>
           {s.thumbnail ? <img alt="" src={s.thumbnail}/> : <span className="tileIcon"><Icon/></span>}
           <span className="tileText"><span className="meta">{formats[s.mediaType].label} · {s.stepCount} {s.stepCount===1?'step':'steps'}</span>
             <strong>{s.title}</strong>{s.cookName && <span>From {s.cookName}</span>}

@@ -159,3 +159,25 @@ def test_cloud_pagination_and_image_deduplication(monkeypatch):
             return page
     monkeypatch.setattr(store,"_table",Pages())
     assert len(store.list_sessions()) == 2
+
+
+def test_keepsake_edits():
+    s = create()
+    path = '/api/sessions/' + s['id']
+    headers = {'If-Match': str(s['revision'])}
+    data = {'link':'https://example.org/', 'memory':'Sunday', 'cover':'data:image/png;base64,AAAA'}
+    assert client.post(path+'/keepsake', headers=headers, json=data).is_success
+    assert client.get(path).json()['memory']=='Sunday'
+    assert client.get('/api/sessions?summary=true').json()['sessions'][0]['thumbnail']==data['cover']
+    assert client.post(path+'/keepsake', headers=headers, json=data).status_code==409
+    assert client.post(path+'/keepsake', json={'link':'file:///temp'}).status_code==422
+
+
+def test_extra_recording_cleanup():
+    s=create()
+    path='/api/sessions/'+s['id']
+    uri=client.post('/api/sessions/upload-media',files={'file':('note.mp3',b'example')}).json()['url']
+    assert client.post(path+'/keepsake',json={'voice':uri}).is_success
+    assert client.get(uri).is_success
+    assert client.delete(path).is_success
+    assert client.get(uri).status_code==404

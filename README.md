@@ -2,12 +2,43 @@
 
 A family cookbook for instructions like “thoda sa”. Upload a video or voice note and add the spoken steps, or start with written instructions. Replay the right moment, keep a photo, ask the cook about an unclear amount and save the answer alongside the original words.
 
-The library starts empty. The halwa photograph is cover art. The app never asks for microphone or camera permission.
+The antique edition starts with an empty cookbook. The halwa illustration is cover art. You can use the entire local recipe workflow without an AWS account. This edition uses its own server database and does not import recipes from previous browser-only editions.
+
+![Book-style video entry with local speech enabled](demo-kit/upload.jpg)
+
+## A winter recipe for a first-time cook
+
+When a relative says “thoda sa” while adding ghee to gajar ka halwa, the gesture may matter as much as the words. Keep the spoken line, the frame that shows the spoon and the cook’s answer together. A photo cannot establish the quantity by itself.
+
+## Quick start on CachyOS
+
+From a fresh checkout with Python, uv, Node.js 22 or 24 and npm installed, run
+
+```sh
+uv python install 3.12
+python3 start.py --speech
+```
+
+Open http://127.0.0.1:8000. The launcher builds the frontend when absent. Rebuild with `cd frontend && npm ci && npm run build` after pulling frontend changes. For a lightweight setup without speech use `python3 start.py`. Use the same checkout for future runs to keep your library.
+
+1. Upload a short clip, choose **Transcribe locally** and review the result. Faster Whisper downloads its multilingual base model on first use. Inference runs on the server CPU. In LAN mode recordings go to the computer hosting the app. This local option is disabled for Lambda and S3 storage.
+2. Keep local transcription under 10 minutes. For a longer recording, type or import timed captions. Editing the transcript switches to line timing for safety. Check times and line breaks before saving.
+3. Open **AWS Strands** above the cook guide to see actual tool timings and counts. The Python SDK calls deterministic tools for phrase matching and timestamp alignment. Local Whisper provides word times for unedited output. Otherwise the guide uses the start of each step, estimating missing times.
+4. Select a flagged step and choose a phrase. The browser decodes up to five nearby stills across three seconds. Select a still to save one reference per step. Use the player for finer adjustments. Choose **Add answer** and link the verified amount to an ingredient.
+5. Change servings under **Ingredients**. The Strands scaling tool returns quantities for measured items. If unavailable, the browser displays its own calculation and a warning. The card scales from the original batch. Reopening resets the serving preview.
+
+## Book pages and attachments
+
+Save a recipe, then choose **Recipe card** in the cook guide. From the index, select any saved dish to go straight to its book pages. Use **Cook guide** to work through the steps or change servings. Previous and Next appear when there are multiple dishes.
+
+Choose **+ Photo · Audio · Video · QR** to add a family memory, a cover image, a voice note, a video and an HTTPS link. The printed QR opens the link you provide. It does not publish files on your computer. Make sure relatives have permission to open the link. Use **Record voice note** on localhost to request microphone access, or upload an audio file. Attached audio and video play in full. Use the initial upload for step-by-step playback.
+
+Attachments are visible to everyone with kitchen access. Replacing or removing a clip can leave its old file in media storage. Back up before cleaning unused files. A saved memory and QR destination are included in exports. The print view omits playback controls.
 
 ## Start on a laptop
 
-1. Extract the ZIP to a new folder. Open a terminal in the `andaaz-se` directory beside `start.py`. Keep this folder separate from any older installation.
-2. Use Python 3.12 and either `uv` or the standard Python `venv` and `pip` tools. The first launch needs an internet connection for Python packages. The compiled frontend is included.
+1. Use a fresh checkout or extract a release ZIP to a new folder. Open a terminal in the `andaaz-se` directory beside `start.py`. Keep this folder separate from any older installation.
+2. Use Python 3.12 and either `uv` or the standard Python `venv` and `pip` tools. The first launch needs an internet connection for Python packages. Source checkouts need Node.js and npm on the first run.
 3. Run the following command on Linux or macOS. On Windows, use `py -3.12 start.py`.
 
    ```bash
@@ -16,7 +47,7 @@ The library starts empty. The halwa photograph is cover art. The app never asks 
 
 4. Wait for “Application startup complete” and open [http://127.0.0.1:8000](http://127.0.0.1:8000). Keep the terminal open. Stop the app with Ctrl+C. If the port is busy, use `python3 start.py --port 8080` and open port 8080 instead.
 
-The launcher uses the existing uv lock when uv is available. Otherwise it creates a virtual environment inside `backend` and installs `requirements.txt` using pip. You can run the installed server again with `backend/.venv/bin/python backend/serve.py` on Linux. No AWS account or Node installation is needed to use the bundled local app.
+The launcher uses the existing uv lock when uv is available. Otherwise it creates a virtual environment inside `backend` and installs `requirements.txt` using pip. You can run the installed server again with `backend/.venv/bin/python backend/serve.py` on Linux. No AWS account is needed locally. Node is only required to build the interface.
 
 ## Open it on your phone
 
@@ -45,7 +76,7 @@ This is one shared household library. Anyone with the key can read, edit or dele
 
 ## Using a recording
 
-- Choose **Upload video** or **Upload audio**. Local mode needs the spoken steps typed or imported from TXT, SRT or VTT. Automatic speech recognition requires a configured Amazon Transcribe deployment.
+- Choose **Upload video** or **Upload audio**. Type the steps, import TXT, SRT or VTT, use local Whisper with --speech, or use a configured Amazon Transcribe deployment.
 - Write one instruction per line. Use `[00:03] Add the milk` or `[00:03.250] Add the milk` to set a start time. Untimed lines are spaced between timestamps. Review the transcript before saving. To change the source transcript later, create a new recipe.
 - With video, pause or drag the player to the right moment and select **Use this frame**. Automatic stills are six evenly spaced samples. A sample can miss the gesture. A reference photo can be attached to any step.
 - The browser must support the actual codec. Accepted video extensions are MP4, MOV, M4V and WebM. Audio includes MP3, WAV, M4A, OGG, OPUS, AAC and WebM. Limits are 80 MB, one hour, 12,000 characters and 300 steps. Large clips may have native playback controls without a waveform.
@@ -80,3 +111,8 @@ flowchart TD
 - For frontend changes, use Node 22 or 24. Run `npm install` and `npm run build` in `frontend/` to regenerate the bundled interface. For hot reload, run `npm run dev` there with the API running on port 8000. The Vite address is [http://127.0.0.1:5173](http://127.0.0.1:5173).
 - For backend tests, run `uv run --frozen --python 3.12 python -m pytest -q` inside `backend/`. Without uv, install pytest into the backend environment and run its Python with `-m pytest -q`.
 - See [AUDIT.md](AUDIT.md) for verification and limits, [infra/README.md](infra/README.md) for optional cloud setup and [demo-kit/README.md](demo-kit/README.md) for a recording outline.
+
+
+## Credits and implementation
+
+The Winter Hacks brief from WeMakeDevs and AWS Builder Center suggested the Andaaz Se scenario. The book artwork and visual assets come from the supplied cookbook edition. EB Garamond, Caveat and Kaushan Script are distributed with their SIL Open Font License files in frontend/public. The app uses React, Vite, Lucide, qrcode-generator, FastAPI, Strands Agents, boto3 and optionally faster-whisper. OpenAI ChatGPT/Codex assisted with implementation, testing and documentation. See the package manifests and lockfiles for dependencies.

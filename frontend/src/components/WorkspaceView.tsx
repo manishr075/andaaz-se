@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, ChevronLeft, Clock3, FileText, Pencil, Plus, RotateCcw, Trash2, Volume2, X } from 'lucide-react';
 import type { Cue, Ingredient, Navigate, Recipe, Stage, Status, Update } from '../types';
-import { describe, formatTime, quantity, request } from '../lib/api';
+import { api, describe, formatTime, quantity, request } from '../lib/api';
 import { MediaStage } from './MediaStage';
 import { formats } from './HomeView';
 
@@ -70,6 +70,21 @@ function Ingredients({recipe,update,busy,servings,onServings}:Editor & Pick<Prop
   const [draft,setDraft] = useState<Ingredient[]>();
   const [error,setError] = useState('');
   const base=recipe.baseServings;
+  const [scaled, setScaled] = useState<Ingredient[]>();
+  const [scaleError, setScaleError] = useState('');
+  useEffect(() => {
+    let active = true;
+    setScaled(undefined);
+    setScaleError('');
+    if (servings !== base) {
+      api<{ingredients:(Ingredient & {scaledAmount:number|null})[]}>('sessions/'+recipe.id+'/scale',{servings})
+        .then(result => {
+          if (active) setScaled(result.ingredients.map(item => ({...item,baseGramsOrMl:item.scaledAmount})));
+        })
+        .catch(() => { if (active) setScaleError('Showing the browser calculation. Strands scaling is unavailable.'); });
+    }
+    return () => {active=false;};
+  }, [recipe.id,recipe.revision,servings,base]);
   function edit(i:number, patch:Partial<Ingredient>) {
     setDraft(items => items?.map((item,n) => i===n ? {...item,...patch} : item));
   }
@@ -102,7 +117,8 @@ function Ingredients({recipe,update,busy,servings,onServings}:Editor & Pick<Prop
           {Array.from({length:40},(_,i)=><option key={i} value={i+1}>{i+1}{i+1===base?' (original)':''}</option>)}</select></div>
       <p>Check the ingredient list against the original steps. Only measured amounts scale.</p>
       {!recipe.ingredients.length && <p>No recognised ingredients yet. Add your own using Edit ingredients.</p>}
-      <ul>{recipe.ingredients.map((i,n) => <li className="line row" key={n}>{i.name}<strong>{quantity(i,servings/base)}</strong></li>)}</ul>
+      {servings!==base && <small aria-live="polite">{scaleError || (scaled ? 'Scaled with AWS Strands · '+base+' to '+servings+' servings' : 'Scaling…')}</small>}
+      <ul>{(scaled ?? recipe.ingredients).map((i,n) => <li className="line row" key={n}>{i.name}<strong>{quantity(i,scaled ? 1 : servings/base)}</strong></li>)}</ul>
     </>}
   </section>;
 }
@@ -196,6 +212,12 @@ export function WorkspaceView({recipe,step,onStep,servings,onServings,go,update,
       <p>{recipe.cookName && 'From '+recipe.cookName+' · '}{formats[recipe.mediaType].label} · {recipe.baseServings} servings</p></div>
       <div className="tabs">{['Cook','Ingredients','Transcript'].map(v => <button key={v} aria-pressed={tab===v} onClick={() => setTab(v)}>{v}</button>)}</div>
     </div>
+    <details className="ledger">
+      <summary>AWS Strands · {recipe.stages.length} {recipe.stages.length===1?"step":"steps"} · {recipe.cues.length} {recipe.cues.length===1?"cue":"cues"} · {recipe.cues.filter(c=>c.status==='family-verified').length} confirmed</summary>
+      <p>Strands SDK {status.strandsVersion} · {status.storage} · Analysis at save time</p>
+      {recipe.trace.map(t=><p key={t.step}>{t.step} · {t.detail} · {t.latencyMs} ms</p>)}
+      <p>Frames follow timestamps. Only the cook can confirm a quantity.</p>
+    </details>
     {tab==='Cook' && <>
       <div className="row wrap progress"><small>{done} of {recipe.stages.length} steps done</small>
         {nextOpen && <button className="bare accent" onClick={() => {
@@ -205,9 +227,10 @@ export function WorkspaceView({recipe,step,onStep,servings,onServings,go,update,
       </div>
       <div ref={strip} className="steps">{recipe.stages.map((s,i) => <button key={s.id} onClick={()=>select(i)} aria-current={step===i?'step':undefined} className={s.completed?'complete':''}>
         {s.completed && <Check/>}Step {s.index}</button>)}</div>
-      <div className={'cookgrid '+(recipe.mediaType==='text'?(current.frameUrl?'written':'written noImage'):'')}>
+      <div className="folio guide"><div className="leftpage">
+        {recipe.mediaType==='text' && !current.frameUrl && <><h2>Kitchen notes</h2><div className="halwa" aria-hidden="true"/></>}
         <MediaStage key={recipe.id} recipe={recipe} current={current} select={select} update={update} busy={busy}/>
-        <div className="panel stack step" onClickCapture={() => {
+        </div><div className="rightpage step" onClickCapture={() => {
           document.querySelector<HTMLMediaElement>('.mediaPlayer video,.mediaPlayer audio')?.pause();
         }}>
           <div className="row wrap"><span className="eyebrow">Step {current.index} of {recipe.stages.length}</span>
@@ -232,8 +255,7 @@ export function WorkspaceView({recipe,step,onStep,servings,onServings,go,update,
         {recipe.reviewQuestion && <p>Bedrock suggestion · {recipe.reviewQuestion}</p>}
         {recipe.stages.map((s,i)=><button className="bare transcriptLine" key={s.id} onClick={()=>jump(i)}>
           <span>{recipe.mediaType==='text'?s.index:(s.estimatedTime?'~':'')+formatTime(s.startSec)}</span>{s.transcriptExcerpt}</button>)}</div>
-      <details className="panel"><summary>Processing details</summary>
-        {recipe.trace.map(t=><p key={t.step}>{t.step} · {t.detail} · {t.latencyMs} ms</p>)}</details>
+
     </div>}
   </section>;
 }

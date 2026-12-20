@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Cloud, FileText, ImagePlus, UploadCloud, X } from 'lucide-react';
 import type { MediaType, Navigate, Recipe, Status } from '../types';
-import { api, describe, formatTime, upload } from '../lib/api';
+import { api, describe, formatTime, request, upload } from '../lib/api';
 import { inspectMedia, parseCaptions, readPhoto, type ClipInfo } from '../lib/videoFrames';
 import { formats } from './HomeView';
 
@@ -21,6 +21,8 @@ export function CreateView({initialMode, status, onCreated, go}: Props) {
   const [progress, setProgress] = useState('');
   const [error, setError] = useState('');
   const [job, setJob] = useState('');
+  type Speech = {timestampedText:string; marks:{line:number;offset:number;time:number}[]};
+  const speech = useRef<Speech | null>(null);
   const uploadUrl = useRef('');
   const alive = useRef(true);
   const writing = mode === 'text';
@@ -31,7 +33,7 @@ export function CreateView({initialMode, status, onCreated, go}: Props) {
   useEffect(() => () => { if (clip) URL.revokeObjectURL(clip.url); }, [clip]);
 
   function reset() {
-    setClip(undefined); setPhoto(''); setError(''); setJob(''); uploadUrl.current = '';
+    speech.current = null; setClip(undefined); setPhoto(''); setError(''); setJob(''); uploadUrl.current = '';
   }
   async function run(label: string, action: () => Promise<void>) {
     setProgress(label); setError('');
@@ -53,6 +55,16 @@ export function CreateView({initialMode, status, onCreated, go}: Props) {
   }
   function transcribe() {
     if (transcript && !confirm('Replace the written steps with a new transcript?')) return;
+    if (status.localSpeech && clip) {
+      const body = new FormData();
+      body.append('file', clip.file);
+      void run('Listening on this computer… The first run downloads Whisper.', async () => {
+        const response = await request('/api/transcribe/local?language='+language, {method:'POST', body});
+        speech.current = await response.json() as Speech;
+        setTranscript(speech.current.timestampedText);
+      });
+      return;
+    }
     void run('Transcribing on AWS…', async () => {
       let name = job;
       if (!name) {
@@ -89,6 +101,7 @@ export function CreateView({initialMode, status, onCreated, go}: Props) {
       if (!transcript.trim() || transcript.length > 12000) throw new Error('Enter between 1 and 12,000 characters of instructions.');
       const uri = await persist();
       const saved = await api<Recipe>('sessions/analyze', {
+        marks: speech.current?.timestampedText === transcript ? speech.current.marks : [],
         title, cookName:data.get('cook'), servings:Number(data.get('servings')),
         mediaType:mode, language, transcriptText:transcript.trim(), durationSec:clip?.duration || Math.max(1,lines),
         videoUrl:video ? uri : '', audioUrl:mode==='audio' ? uri : '',
@@ -97,11 +110,11 @@ export function CreateView({initialMode, status, onCreated, go}: Props) {
       if (alive.current) onCreated(saved);
     });
   }
-  return <section className="narrow stack">
-    <button className="bare" onClick={() => go('home')}><ArrowLeft/>Home</button>
-    <h1>New recipe</h1>
-    <form onSubmit={submit} className="stack">
-      <fieldset className="stack" disabled={!!progress}>
+  return <form onSubmit={submit}>
+    <fieldset className="folio entry" disabled={!!progress}>
+      <div className="leftpage">
+        <button className="back" type="button" onClick={() => go('home')}><ArrowLeft/> Cookbook</button>
+        <h1>New recipe</h1>
         <div className="tabs">
           {(Object.keys(formats) as MediaType[]).map(k => {
             const {label,icon:Icon} = formats[k];
@@ -111,6 +124,7 @@ export function CreateView({initialMode, status, onCreated, go}: Props) {
             }}><Icon/>{label}</button>;
           })}
         </div>
+        {writing && <div className="halwa" aria-hidden="true"/>}
         {!writing && <div className="stack compact">
           {!clip ? <label className="drop" onDragOver={e => e.preventDefault()}
             onDrop={e => { e.preventDefault(); pickFile(e.dataTransfer.files[0]); }}>
@@ -119,7 +133,7 @@ export function CreateView({initialMode, status, onCreated, go}: Props) {
             <input type="file" className="sr-only" accept={video?'video/*':'audio/*,.opus,.ogg,.m4a'} onChange={e => {
               pickFile(e.target.files?.[0]); e.target.value='';
             }}/>
-          </label> : <div className="panel stack compact">
+          </label> : <div className="stack compact">
             <div className="row"><strong>{clip.file.name} · {formatTime(clip.duration)}</strong>
               <button className="bare" type="button" aria-label="Remove recording" onClick={reset}><X/></button></div>
             {video ? <video controls playsInline src={clip.url}/> : <audio controls src={clip.url}/>}
@@ -131,9 +145,12 @@ export function CreateView({initialMode, status, onCreated, go}: Props) {
           </div>}
           {status.s3Enabled && <small>Saving or transcribing sends this recording to your configured S3 bucket.</small>}
         </div>}
-        <div className="panel stack">
+        <div className="hand">From our kitchen, with love</div>
+      </div>
+      <div className="rightpage">
+          <h2>{writing?'In your words':'In their words'}</h2>
           <div className="fields">
-            <label>Dish name<input name="title" placeholder="e.g. Masala chai" required maxLength={120}/></label>
+            <label>Dish name<input name="title" placeholder="Gajar ka halwa" required maxLength={120}/></label>
             <label>Servings<input name="servings" defaultValue="4" type="number" required min="1" max="30"/></label>
           </div>
           <label>Who shared it? (optional)<input name="cook" placeholder="Name or nickname" maxLength={80}/></label>
@@ -151,23 +168,23 @@ export function CreateView({initialMode, status, onCreated, go}: Props) {
                 }}/>
               </label>
             </div>
-            {!writing && status.transcribeAvailable && <div className="row wrap">
+            {!writing && (status.localSpeech || status.transcribeAvailable) && <div className="row wrap">
               <select aria-label="Speech language" value={language} disabled={!!job} onChange={e => setLanguage(e.target.value)}>
-                <option value="auto">Detect Hindi or English</option><option value="hi-IN">Hindi</option><option value="en-IN">English</option>
-              </select><button type="button" onClick={transcribe} disabled={!clip}><Cloud/>{job?'Check job':'Transcribe on AWS'}</button>
-              <small>AWS usage may incur charges. Review the transcript before saving.</small>
+                <option value="auto">Auto-detect</option><option value="hi-IN">Hindi</option><option value="en-IN">English</option>
+              </select><button type="button" onClick={transcribe} disabled={!clip}>{status.localSpeech ? 'Transcribe locally' : <><Cloud/>{job?'Check job':'Transcribe on AWS'}</>}</button>
+              <small>{status.localSpeech ? 'Up to 10 minutes. Check the words and times before saving.' : 'AWS usage may incur charges. Review before saving.'}</small>
             </div>}
             <small>{writing?'Write one instruction per line.':'Enter one step per line. Add [mm:ss] to sync with the recording. Untimed lines are spaced automatically.'}
-              {!writing && !status.transcribeAvailable && ' Local mode requires typed or imported steps.'}</small>
-            <textarea id="lines" rows={5} placeholder={writing?'One step per line':'[00:00] First instruction\n[00:08] Next instruction'}
+              {!writing && !status.transcribeAvailable && !status.localSpeech && ' For local transcription, restart with python3 start.py --speech.'}</small>
+            <textarea id="lines" rows={4} placeholder={writing?'One step per line':'[00:00] First instruction\n[00:08] Next instruction'}
               required maxLength={12000} value={transcript} onChange={e => setTranscript(e.target.value)}/>
+            {speech.current && transcript!==speech.current.timestampedText && <small>After edits, frame suggestions use the line timestamps. Keep them beside the spoken steps.</small>}
             <small>{lines} {lines===1?'line':'lines'} · {transcript.length.toLocaleString()} / 12,000 characters</small>
           </div>
-        </div>
-      </fieldset>
       {progress && <p role="status">{progress}</p>}
       {error && <p role="alert">{error}</p>}
       <button disabled={!!progress} className="primary wide">Save recipe <ArrowRight/></button>
-    </form>
-  </section>;
+      </div>
+    </fieldset>
+  </form>;
 }
