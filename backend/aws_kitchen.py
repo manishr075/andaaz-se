@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import socket
 import sys
 
 import boto3
@@ -12,8 +13,23 @@ from botocore.exceptions import BotoCoreError, ClientError
 REGION = "ap-south-1"
 BASE = Path(__file__).resolve().parent
 STATE = BASE / "data" / "aws-kitchen.json"
+PORTS = (8000, 8080, 8088)
+ORIGINS = [f"http://{host}:{port}" for port in PORTS for host in ("127.0.0.1", "localhost")]
+
+
+def free_port(ports=PORTS):
+    for port in ports:
+        with socket.socket() as probe:
+            try:
+                probe.bind(("127.0.0.1", port))
+            except OSError:
+                continue
+            return port
+    raise SystemExit("Ports 8000, 8080 and 8088 are in use. Stop an old kitchen with Ctrl+C.")
+
+
 CORS = {"CORSRules": [{
-    "AllowedOrigins": ["http://127.0.0.1:8000", "http://localhost:8000"],
+    "AllowedOrigins": ORIGINS,
     "AllowedMethods": ["PUT", "GET", "HEAD"],
     "AllowedHeaders": ["*"],
     "ExposeHeaders": ["ETag", "Content-Range", "Accept-Ranges"],
@@ -54,7 +70,7 @@ def configure(s3, account, setup, state=STATE):
 
 def main():
     if sys.argv[1:] not in (["--setup-aws"], ["--aws"]):
-        raise SystemExit("Use --setup-aws or --aws alone. This launcher only serves 127.0.0.1:8000.")
+        raise SystemExit("Use --setup-aws or --aws alone. This launcher serves loopback addresses only.")
     setup = sys.argv[1] == "--setup-aws"
     if not os.environ.get("AWS_PROFILE"):
         raise SystemExit("Select the signed-in AWS profile first, e.g. export AWS_PROFILE=andaaz")
@@ -67,6 +83,7 @@ def main():
     if setup:
         print("Run python3 start.py --aws to start the kitchen.")
         return
+    port = free_port()
     key = secrets.token_urlsafe(24)
     # Match the explicit profile used for setup, even if the shell has old access keys.
     for name in ("AWS_ACCESS_KEY_ID","AWS_SECRET_ACCESS_KEY","AWS_SESSION_TOKEN","AWS_DEFAULT_PROFILE"):
@@ -74,9 +91,9 @@ def main():
     os.environ.update(AWS_REGION=REGION, AWS_DEFAULT_REGION=REGION, S3_BUCKET=bucket,
                       DATA_DIR=str(BASE / "data" / bucket), USE_BEDROCK="false", DYNAMODB_TABLE="",
                       LOCALSTACK_ENDPOINT="", POLLY_VOICE_ID="", ANDAAZ_ACCESS_KEY=key,
-                      CORS_ORIGINS="http://127.0.0.1:8000,http://localhost:8000", PYTHON_DOTENV_DISABLED="1")
+                      CORS_ORIGINS=",".join(ORIGINS), PYTHON_DOTENV_DISABLED="1")
     print("Temporary kitchen key (keep private):", key, flush=True)
-    os.execv(sys.executable, [sys.executable, str(BASE / "serve.py")])
+    os.execv(sys.executable, [sys.executable, str(BASE / "serve.py"), "--port", str(port)])
 
 
 if __name__ == "__main__":
