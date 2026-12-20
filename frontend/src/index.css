@@ -1,0 +1,114 @@
+@import "tailwindcss";
+
+:root {
+  --bg-stage: #080a10;
+  --bg-surface: rgba(14, 18, 28, 0.86);
+  --bg-panel: rgba(19, 24, 38, 0.78);
+  --border-hud: rgba(148, 163, 184, 0.2);
+  --accent-cyan: #22d3ee;
+  --accent-amber: #f59e0b;
+  --accent-emerald: #22c55e;
+  --accent-coral: #f43f5e;
+  --text-main: #f8fafc;
+  --text-muted: #94a3b8;
+}
+
+@layer base {
+  body {
+    font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+    background-color: var(--bg-stage);
+    color: var(--text-main);
+    overflow-x: hidden;
+  }
+
+  .font-mono-hud {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+
+  .font-editorial {
+    font-family: 'Instrument Serif', Georgia, serif;
+  }
+}
+
+/* Subtle tactical grid backdrop matching CampusEvac command-center aesthetic */
+.hud-grid-bg {
+  background-image:
+    radial-gradient(circle at 18% 12%, rgba(245, 158, 11, 0.08), transparent 36%),
+    radial-gradient(circle at 82% 18%, rgba(34, 211, 238, 0.07), transparent 38%),
+    radial-gradient(circle at 50% 100%, rgba(34, 197, 94, 0.05), transparent 42%),
+    linear-gradient(rgba(148, 163, 184, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.045) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+}
+
+.hud-panel {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hud);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 35px -12px rgba(0, 0, 0, 0.65);
+}
+
+.hud-panel-cyan {
+  border-color: rgba(34, 211, 238, 0.45);
+  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.12), 0 10px 35px -14px rgba(34, 211, 238, 0.25);
+}
+
+.hud-panel-amber {
+  border-color: rgba(245, 158, 11, 0.5);
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.14), 0 10px 35px -14px rgba(245, 158, 11, 0.25);
+}
+
+.hud-panel-coral {
+  border-color: rgba(244, 63, 94, 0.5);
+  box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.12), 0 10px 35px -14px rgba(244, 63, 94, 0.2);
+}
+
+.hud-panel-emerald {
+  border-color: rgba(34, 197, 94, 0.45);
+  box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.12), 0 10px 35px -14px rgba(34, 197, 94, 0.22);
+}
+
+/* Warm cream editorial canvas for the shareable recipe card & Hot-Seat outro preview */
+.editorial-cream {
+  background-color: #faf8f4;
+  background-image:
+    radial-gradient(circle at 8% 12%, rgba(251, 191, 155, 0.35), transparent 36%),
+    radial-gradient(circle at 18% 92%, rgba(167, 243, 208, 0.32), transparent 38%),
+    radial-gradient(circle at 90% 45%, rgba(221, 214, 254, 0.35), transparent 40%);
+  color: #141414;
+}
+
+/* Custom slim dark scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.4);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.48);
+}
+
+@keyframes pulseRing {
+  0%, 100% { opacity: 0.9; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(1.18); }
+}
+
+.animate-pulse-ring {
+  animation: pulseRing 2s ease-in-out infinite;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

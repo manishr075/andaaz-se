@@ -1,0 +1,12 @@
+services:
+  localstack:
+    image: localstack/localstack:latest
+    container_name: andaaz-se-localstack
+    ports:
+      - '4566:4566'
+    environment:
+      - SERVICES=s3,dynamodb
+      - DEFAULT_REGION=ap-south-1
+      - DEBUG=0
+    volumes:
+      - './localstack-init:/etc/localstack/init/ready.d'

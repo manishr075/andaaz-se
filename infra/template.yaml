@@ -1,0 +1,114 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Andaaz Se (WinterHacks 2026) — Free-Tier-friendly AWS backend:
+  HTTP API Gateway + Lambda (FastAPI + Mangum + Strands Agents) + S3 + DynamoDB + Transcribe/Polly permissions.
+
+Parameters:
+  UseBedrock:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+    Description: Set true only if Bedrock model access is enabled in your account region.
+  BedrockModelId:
+    Type: String
+    Default: apac.amazon.nova-lite-v1:0
+  AllowedOrigins:
+    Type: String
+    Default: '*'
+
+Globals:
+  Function:
+    Timeout: 30
+    MemorySize: 512
+    Runtime: python3.12
+    Environment:
+      Variables:
+        S3_BUCKET: !Ref MediaBucket
+        DYNAMODB_TABLE: !Ref SessionsTable
+        USE_BEDROCK: !Ref UseBedrock
+        BEDROCK_MODEL_ID: !Ref BedrockModelId
+        CORS_ORIGINS: !Ref AllowedOrigins
+        POLLY_VOICE_ID: Kajal
+        TRANSCRIBE_LANGUAGE: hi-IN
+
+Resources:
+  MediaBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      CorsConfiguration:
+        CorsRules:
+          - AllowedHeaders: ['*']
+            AllowedMethods: [GET, PUT, HEAD]
+            AllowedOrigins: ['*']
+            MaxAge: 3600
+      LifecycleConfiguration:
+        Rules:
+          - Id: AutoExpireDemoUploadsAfter7Days
+            Status: Enabled
+            ExpirationInDays: 7
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  SessionsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+
+  AndaazSeApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins: ['*']
+        AllowMethods: [GET, POST, OPTIONS]
+        AllowHeaders: ['*']
+
+  AndaazSeFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/
+      Handler: app.main.handler
+      Events:
+        ApiProxy:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref AndaazSeApi
+            Path: /api/{proxy+}
+            Method: ANY
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Ref MediaBucket
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SessionsTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - transcribe:StartTranscriptionJob
+                - transcribe:GetTranscriptionJob
+                - polly:SynthesizeSpeech
+              Resource: '*'
+            - Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+                - bedrock:InvokeModelWithResponseStream
+              Resource: '*'
+
+Outputs:
+  ApiEndpoint:
+    Description: Put this URL into frontend/.env as VITE_API_URL (without trailing slash)
+    Value: !Sub 'https://${AndaazSeApi}.execute-api.${AWS::Region}.amazonaws.com'
+  MediaBucketName:
+    Description: S3 bucket for Dadi cooking clips and keyframes (7-day auto-expire)
+    Value: !Ref MediaBucket
+  SessionsTableName:
+    Description: DynamoDB table storing aligned recipe sessions and family overrides
+    Value: !Ref SessionsTable
