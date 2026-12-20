@@ -65,24 +65,32 @@ export function CreateView({initialMode, status, onCreated, go}: Props) {
       });
       return;
     }
-    void run('Transcribing on AWS…', async () => {
+    if (!clip || !/\.(mp4|webm|m4a|wav|mp3|ogg)$/i.test(clip.file.name)) {
+      setError('Choose MP4, WebM, M4A, WAV, MP3 or Ogg for Amazon Transcribe, or import captions.');
+      return;
+    }
+    void run('Uploading privately to Amazon S3…', async () => {
       let name = job;
       if (!name) {
         const s3Uri = await persist();
+        if (!alive.current) return;
+        setProgress('Recording uploaded to S3. Starting Amazon Transcribe…');
         const started = await api<{jobName:string}>('transcribe/start', {s3Uri, languageCode:language});
         name = started.jobName;
         setJob(name);
       }
+      setProgress('Amazon Transcribe is listening… Keep this page open.');
       for (let i=0; i<30; i++) {
         await new Promise(r => setTimeout(r, 4000));
         if (!alive.current) return;
-        const res = await api<{status:string; timestampedText?:string; failureReason?:string}>('transcribe/'+name);
+        const res = await api<{status:string; timestampedText?:string; marks?:Speech['marks']; failureReason?:string}>('transcribe/'+name);
         if (res.status === 'FAILED') {
           setJob(''); throw new Error(res.failureReason || 'Transcription failed. Enter the steps manually.');
         }
         if (res.status === 'COMPLETED') {
           setJob('');
           if (!res.timestampedText) throw new Error('No speech detected. Enter the steps manually.');
+          speech.current = {timestampedText:res.timestampedText,marks:res.marks || []};
           setTranscript(res.timestampedText);
           return;
         }
@@ -100,6 +108,7 @@ export function CreateView({initialMode, status, onCreated, go}: Props) {
       if (!writing && !clip) throw new Error('Add a recording first, or choose Written steps.');
       if (!transcript.trim() || transcript.length > 12000) throw new Error('Enter between 1 and 12,000 characters of instructions.');
       const uri = await persist();
+      setProgress('Strands Agents SDK is matching steps and frames…');
       const saved = await api<Recipe>('sessions/analyze', {
         marks: speech.current?.timestampedText === transcript ? speech.current.marks : [],
         title, cookName:data.get('cook'), servings:Number(data.get('servings')),
@@ -171,13 +180,14 @@ export function CreateView({initialMode, status, onCreated, go}: Props) {
             {!writing && (status.localSpeech || status.transcribeAvailable) && <div className="row wrap">
               <select aria-label="Speech language" value={language} disabled={!!job} onChange={e => setLanguage(e.target.value)}>
                 <option value="auto">Auto-detect</option><option value="hi-IN">Hindi</option><option value="en-IN">English</option>
-              </select><button type="button" onClick={transcribe} disabled={!clip}>{status.localSpeech ? 'Transcribe locally' : <><Cloud/>{job?'Check job':'Transcribe on AWS'}</>}</button>
+              </select><button type="button" onClick={transcribe} disabled={!clip}>{status.localSpeech ? 'Transcribe locally' : <><Cloud/>{job?'Check job':'Amazon Transcribe'}</>}</button>
               <small>{status.localSpeech ? 'Up to 10 minutes. Check the words and times before saving.' : 'AWS usage may incur charges. Review before saving.'}</small>
             </div>}
             <small>{writing?'Write one instruction per line.':'Enter one step per line. Add [mm:ss] to sync with the recording. Untimed lines are spaced automatically.'}
               {!writing && !status.transcribeAvailable && !status.localSpeech && ' For local transcription, restart with python3 start.py --speech.'}</small>
             <textarea id="lines" rows={4} placeholder={writing?'One step per line':'[00:00] First instruction\n[00:08] Next instruction'}
               required maxLength={12000} value={transcript} onChange={e => setTranscript(e.target.value)}/>
+            {speech.current && status.transcribeAvailable && <small>✓ Amazon S3 upload · Amazon Transcribe completed</small>}
             {speech.current && transcript!==speech.current.timestampedText && <small>After edits, frame suggestions use the line timestamps. Keep them beside the spoken steps.</small>}
             <small>{lines} {lines===1?'line':'lines'} · {transcript.length.toLocaleString()} / 12,000 characters</small>
           </div>

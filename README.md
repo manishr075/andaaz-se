@@ -10,7 +10,11 @@ The antique edition starts with an empty cookbook. The halwa illustration is cov
 
 When a relative says “thoda sa” while adding ghee to gajar ka halwa, the gesture may matter as much as the words. Keep the spoken line, the frame that shows the spoon and the cook’s answer together. A photo cannot establish the quantity by itself.
 
-## Quick start on CachyOS
+## Three-service AWS demo on CachyOS
+
+[Set up the private kitchen](infra/AWS-KITCHEN.md) for direct S3 upload, Amazon Transcribe word timestamps and Strands Agents SDK tools. Use `python3 start.py --setup-aws` once after sign-in and `python3 start.py --aws` for daily use. Cloud charges may apply. Browser navigation turns the book forward and back. How it works opens a paper note without losing the current draft. Escape or Back to the book closes it. Reduced motion skips both effects.
+
+## Local-only alternative on CachyOS
 
 From a fresh checkout with Python, uv, Node.js 22 or 24 and npm installed, run
 

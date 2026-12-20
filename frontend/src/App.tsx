@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react';
-import { ArrowLeft, BookOpen, CircleHelp, House, LockKeyhole, Plus, X } from 'lucide-react';
+import { prepareTurn } from './lib/book';
+import { KitchenNote } from './components/KitchenNote';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { BookOpen, CircleHelp, House, Plus, X } from 'lucide-react';
 import type { MediaType, Navigate, Recipe, Status, Summary, Update } from './types';
 import { api, describe, RequestError, setKey } from './lib/api';
 import { HomeView } from './components/HomeView';
@@ -15,7 +17,9 @@ const summaryOf = (s: Recipe): Summary => ({
 });
 
 export default function App() {
-  const [route, setRoute] = useState(readRoute);
+  const [route, setRoute] = useState(() => readRoute()==='about'?'home':readRoute());
+  const [help,setHelp] = useState(readRoute()==='about');
+  const turn = useRef<ReturnType<typeof prepareTurn>>(undefined);
   const [page, id] = route.split('/');
   const [status, setStatus] = useState<Status>();
   const [library, setLibrary] = useState<Summary[]>([]);
@@ -29,6 +33,7 @@ export default function App() {
   const isRecipe = page === 'cook' || page === 'card';
 
   const go: Navigate = (where, replace = false) => {
+    if (where === 'about') {setHelp(true);return;}
     if (where === route) return;
     if (replace) {
       history.replaceState(null, '', '#' + where);
@@ -37,11 +42,22 @@ export default function App() {
   };
 
   useEffect(() => {
-    const change = () => setRoute(readRoute());
+    const change = () => {
+      const next = readRoute();
+      if (next==='about') {setHelp(true);return;}
+      setHelp(false);
+      turn.current = prepareTurn(route,next);
+      setRoute(next);
+    };
     window.addEventListener('hashchange', change);
     return () => window.removeEventListener('hashchange', change);
-  }, []);
-  useEffect(() => { window.scrollTo(0, 0); setError(''); }, [route]);
+  }, [route]);
+  useLayoutEffect(() => {
+    window.scrollTo(0,0);
+    turn.current?.();
+    turn.current=undefined;
+    setError('');
+  }, [route]);
 
   function fail(e: unknown) {
     if (e instanceof RequestError && e.status === 401) {
@@ -122,7 +138,7 @@ export default function App() {
       <nav className="nav" aria-label="Main navigation">
         <button aria-current={page==='home'?'page':undefined} onClick={() => go('home')}><House/>Home</button>
         <button aria-current={page==='recipes'||isRecipe?'page':undefined} onClick={() => go('recipes')}><BookOpen/>Recipes</button>
-        <button className="add" aria-current={page==='new'?'page':undefined} onClick={() => go('new/video')}><Plus/>New recipe</button>
+        <button className="add" aria-current={page==='new'?'page':undefined} onClick={() => go('new/video')}><Plus/>Upload</button>
       </nav>
       <button className="bare status" onClick={() => go('about')} aria-label="Kitchen settings and help"><CircleHelp/>{badge}</button>
     </div></header>
@@ -137,20 +153,12 @@ export default function App() {
           : <WorkspaceView recipe={recipe} servings={servings} onServings={setServings} update={update}
               status={status} busy={busy} go={go} step={step} onStep={setStep} onDelete={() => remove(summaryOf(recipe))}/>
         : !error && <p role="status">Opening recipe…</p>
-      : page === 'about' ? <section className="narrow stack">
-        <button className="bare" onClick={() => go('home')}><ArrowLeft/>Home</button>
-        <h1>Your kitchen</h1>
-        <div className="panel stack"><h2>{badge}</h2>
-          <p>Recipes are stored in {status.storage === 'local-json' ? 'a file on the computer running Andaaz Se' : 'DynamoDB'}.
-            Everyone with access to this kitchen can see, change and delete them.</p>
-          {status.s3Enabled && <p>Recordings go to S3. With the supplied deployment template, clips expire after seven days. Steps and saved pictures remain in the cookbook.</p>}
-          <p>Strands SDK {status.strandsVersion} runs phrase matching and frame alignment. Each step follows a line of your transcript. A sampled photo is a reference. Only you can confirm a measure.</p>
-          <p>{status.transcribeAvailable ? 'Amazon Transcribe is configured. Check service access and costs before starting a job.' : status.localSpeech ? 'Whisper transcribes on this computer. The first use downloads the model.' : 'Import captions, type steps, or restart with python3 start.py --speech for local transcription.'}</p>
-          {status.bedrockConfigured && <p>Bedrock is enabled for a review question using the first 2,000 transcript characters.</p>}
-          {status.accessRequired && <button onClick={() => { setKey(''); location.reload(); }}><LockKeyhole/>Lock this kitchen</button>}
-        </div></section>
       : <HomeView showHero={page !== 'recipes'} library={library} go={go} remove={remove} busy={busy} />}
     </main>
+    {help && status && <KitchenNote status={status} close={()=>{
+      setHelp(false);
+      if(readRoute()==='about') history.replaceState(null,'','#'+route);
+    }}/>}
     <footer className="shell no-print row wrap"><span>Andaaz Se</span><button className="bare" onClick={() => go('about')}>How it works</button></footer>
   </>;
 }

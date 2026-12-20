@@ -154,7 +154,7 @@ def aws_status():
         "localSpeech": speech.available(), "strandsInstalled": True, "strandsVersion": importlib.metadata.version("strands-agents"),
         "storage": store.backend_name, "region": settings.aws_region,
         "accessRequired": bool(settings.access_key), "s3Enabled": bool(settings.s3_bucket),
-        "pollyAvailable": settings.cloud, "transcribeAvailable": settings.cloud and bool(settings.s3_bucket),
+        "pollyAvailable": settings.cloud and bool(settings.polly_voice_id), "transcribeAvailable": settings.cloud and bool(settings.s3_bucket),
         "bedrockConfigured": settings.use_bedrock and settings.cloud,
     }
 
