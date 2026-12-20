@@ -1,18 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { ActivePerspective, ActiveTab, AmbiguityCue, AwsStatus, RecipeSession, RecipeStage } from './types';
-import { SAMPLE_HALWA_SESSION } from './data/sampleHalwa';
-import { fetchAwsStatus, fetchSessions, toggleStageApi, verifyCueApi } from './lib/api';
-import { TopHudBar } from './components/TopHudBar';
-import { HeroStrip } from './components/HeroStrip';
-import { DadiCapturePane } from './components/DadiCapturePane';
-import { CookGuidePane } from './components/CookGuidePane';
-import { StageChecklistRail } from './components/StageChecklistRail';
-import { UploadAnalyzeView } from './components/UploadAnalyzeView';
+import type { AmbiguityCue, AppRoute, AwsStatus, RecipeSession } from './types';
+import { SAMPLE_CHAI_AUDIO_SESSION, SAMPLE_HALWA_SESSION, SAMPLE_SESSIONS } from './data/sampleHalwa';
+import { attachStagePhotoApi, fetchAwsStatus, fetchSessions, toggleStageApi, verifyCueApi } from './lib/api';
+import { TopNav } from './components/TopNav';
+import { HomeView } from './components/HomeView';
+import { WorkspaceView } from './components/WorkspaceView';
+import { CreateView, type CreateMode } from './components/CreateView';
 import { RecipeCardView } from './components/RecipeCardView';
 import { ArchitectureView } from './components/ArchitectureView';
 import { DemoKitView } from './components/DemoKitView';
 
-const STORAGE_KEY = 'andaaz_se_sessions_v1';
+const STORAGE_KEY = 'andaaz_se_sessions_v2';
 
 const DEFAULT_STATUS: AwsStatus = {
   backendConnected: false,
@@ -30,28 +28,29 @@ const DEFAULT_STATUS: AwsStatus = {
   disclaimer: 'Checking backend Strands Agents connection…',
 };
 
-function loadSavedSessions(): RecipeSession[] {
+function loadInitialSessions(): RecipeSession[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [SAMPLE_HALWA_SESSION];
+    if (!raw) return SAMPLE_SESSIONS;
     const parsed = JSON.parse(raw) as RecipeSession[];
-    if (!Array.isArray(parsed) || !parsed.length) return [SAMPLE_HALWA_SESSION];
-    return parsed;
+    if (!Array.isArray(parsed) || !parsed.length) return SAMPLE_SESSIONS;
+    // Guarantee both sample demos exist
+    const merged = [...parsed];
+    for (const s of SAMPLE_SESSIONS) {
+      if (!merged.some((m) => m.id === s.id)) merged.push(s);
+    }
+    return merged;
   } catch {
-    return [SAMPLE_HALWA_SESSION];
+    return SAMPLE_SESSIONS;
   }
 }
 
 export function App() {
-  const [sessions, setSessions] = useState<RecipeSession[]>(loadSavedSessions);
+  const [route, setRoute] = useState<AppRoute>('home');
+  const [createMode, setCreateMode] = useState<CreateMode>('video');
+  const [sessions, setSessions] = useState<RecipeSession[]>(loadInitialSessions);
   const [activeSessionId, setActiveSessionId] = useState<string>(SAMPLE_HALWA_SESSION.id);
-  const [activeTab, setActiveTab] = useState<ActiveTab>('workspace');
-  const [perspective, setPerspective] = useState<ActivePerspective>('split');
   const [awsStatus, setAwsStatus] = useState<AwsStatus>(DEFAULT_STATUS);
-
-  const [currentTime, setCurrentTime] = useState<number>(13.5);
-  const [isPlaying, setIsPlaying] = useState<boolean>(false);
-  const [selectedCueId, setSelectedCueId] = useState<string | null>('cue-ghee');
   const [servings, setServings] = useState<number>(4);
 
   const activeSession = useMemo(
@@ -59,20 +58,19 @@ export function App() {
     [sessions, activeSessionId],
   );
 
+  const videoDemo = sessions.find((s) => s.id === SAMPLE_HALWA_SESSION.id) || SAMPLE_HALWA_SESSION;
+  const audioDemo = sessions.find((s) => s.id === SAMPLE_CHAI_AUDIO_SESSION.id) || SAMPLE_CHAI_AUDIO_SESSION;
+
   useEffect(() => {
     setServings(activeSession.baseServings);
-    setCurrentTime(activeSession.cues[0]?.timestampSec ?? 0);
-    setSelectedCueId(activeSession.cues[0]?.id ?? null);
-    setIsPlaying(false);
-  }, [activeSession.id]);
+  }, [activeSession.id, activeSession.baseServings]);
 
-  // Persist to localStorage as backup for offline/static Amplify deployments
   useEffect(() => {
     try {
       const lite = sessions.map((s) => ({
         ...s,
-        // Avoid blowing localStorage quota with large blob URLs
         videoUrl: s.videoUrl.startsWith('blob:') ? '' : s.videoUrl,
+        audioUrl: s.audioUrl?.startsWith('blob:') ? '' : s.audioUrl,
       }));
       localStorage.setItem(STORAGE_KEY, JSON.stringify(lite));
     } catch {
@@ -80,7 +78,6 @@ export function App() {
     }
   }, [sessions]);
 
-  // Probe real FastAPI + Strands Agents backend once on mount
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -99,40 +96,17 @@ export function App() {
     };
   }, []);
 
-  const activeStage: RecipeStage = useMemo(() => {
-    return (
-      activeSession.stages.find((s) => currentTime >= s.startSec && currentTime < s.endSec) ||
-      activeSession.stages[activeSession.stages.length - 1] ||
-      activeSession.stages[0]
-    );
-  }, [activeSession.stages, currentTime]);
-
-  const stageCues = useMemo(
-    () => activeSession.cues.filter((c) => c.stageId === activeStage.id),
-    [activeSession.cues, activeStage.id],
-  );
-
-  const activeCue: AmbiguityCue | null = useMemo(() => {
-    if (selectedCueId) {
-      const found = activeSession.cues.find((c) => c.id === selectedCueId);
-      if (found && found.stageId === activeStage.id) return found;
-    }
-    const timeMatch = activeSession.cues.find((c) => currentTime >= c.timestampSec - 1 && currentTime <= c.endSec + 1);
-    return timeMatch || stageCues[0] || null;
-  }, [activeSession.cues, selectedCueId, activeStage.id, currentTime, stageCues]);
-
   const updateSessionLocal = (updated: RecipeSession) => {
     setSessions((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
   };
 
-  const handleToggleStageComplete = async (stageId: string) => {
-    const optimistic: RecipeSession = {
+  const handleToggleStage = async (stageId: string) => {
+    updateSessionLocal({
       ...activeSession,
       stages: activeSession.stages.map((st) =>
         st.id === stageId ? { ...st, completed: !st.completed } : st,
       ),
-    };
-    updateSessionLocal(optimistic);
+    });
     if (awsStatus.backendConnected) {
       const saved = await toggleStageApi(activeSession.id, stageId);
       if (saved) updateSessionLocal(saved);
@@ -143,7 +117,7 @@ export function App() {
     cueId: string,
     patch: { estimatedMeasure: string; beginnerTranslation: string; humanNote: string; status: AmbiguityCue['status'] },
   ) => {
-    const optimistic: RecipeSession = {
+    updateSessionLocal({
       ...activeSession,
       cues: activeSession.cues.map((c) =>
         c.id === cueId
@@ -170,10 +144,21 @@ export function App() {
           latencyMs: 6,
         },
       ],
-    };
-    updateSessionLocal(optimistic);
+    });
     if (awsStatus.backendConnected) {
       const saved = await verifyCueApi(activeSession.id, cueId, patch);
+      if (saved) updateSessionLocal(saved);
+    }
+  };
+
+  const handleAttachPhoto = async (stageId: string, dataUrl: string) => {
+    updateSessionLocal({
+      ...activeSession,
+      stages: activeSession.stages.map((st) => (st.id === stageId ? { ...st, frameUrl: dataUrl } : st)),
+      cues: activeSession.cues.map((c) => (c.stageId === stageId && !c.frameUrl ? { ...c, frameUrl: dataUrl } : c)),
+    });
+    if (awsStatus.backendConnected) {
+      const saved = await attachStagePhotoApi(activeSession.id, stageId, dataUrl);
       if (saved) updateSessionLocal(saved);
     }
   };
@@ -181,105 +166,59 @@ export function App() {
   const handleSessionCreated = (created: RecipeSession) => {
     setSessions((prev) => [created, ...prev.filter((s) => s.id !== created.id)]);
     setActiveSessionId(created.id);
-    setActiveTab('workspace');
-    setPerspective('split');
-  };
-
-  const handleJumpToNeedsCheck = () => {
-    const target = activeSession.cues.find((c) => c.status === 'needs-check') || activeSession.cues[0];
-    if (target) {
-      setSelectedCueId(target.id);
-      setCurrentTime(target.timestampSec);
-    }
+    setRoute('workspace');
   };
 
   return (
-    <div className="hud-grid-bg min-h-screen text-slate-50">
-      <TopHudBar
-        activeTab={activeTab}
-        onTabChange={setActiveTab}
-        awsStatus={awsStatus}
-        sessions={sessions}
-        activeSession={activeSession}
-        onSelectSession={(id) => {
-          setActiveSessionId(id);
-          setActiveTab('workspace');
-        }}
-      />
+    <div className="min-h-screen bg-[#0b0d12] text-zinc-100">
+      <TopNav route={route} onNavigate={setRoute} awsStatus={awsStatus} />
 
-      <main className="mx-auto max-w-[1480px] px-4 py-4 pb-10">
-        {activeTab === 'workspace' && (
-          <>
-            <HeroStrip
-              session={activeSession}
-              perspective={perspective}
-              onPerspectiveChange={setPerspective}
-              onJumpToNeedsCheck={handleJumpToNeedsCheck}
-            />
-
-            <div
-              className={`grid gap-4 ${
-                perspective === 'split' ? 'xl:grid-cols-[1.08fr_0.92fr]' : 'grid-cols-1'
-              }`}
-            >
-              {(perspective === 'split' || perspective === 'dadi') && (
-                <DadiCapturePane
-                  session={activeSession}
-                  currentTime={currentTime}
-                  isPlaying={isPlaying}
-                  activeStage={activeStage}
-                  activeCue={activeCue}
-                  onTimeUpdate={setCurrentTime}
-                  onTogglePlay={(next) => setIsPlaying((prev) => (next === undefined ? !prev : next))}
-                  onSeek={(sec) => setCurrentTime(sec)}
-                  onSelectCue={(cue) => setSelectedCueId(cue.id)}
-                />
-              )}
-
-              {(perspective === 'split' || perspective === 'cook') && (
-                <CookGuidePane
-                  stage={activeStage}
-                  activeCue={activeCue}
-                  stageCues={stageCues}
-                  onToggleStageComplete={handleToggleStageComplete}
-                  onSelectCue={(cue) => {
-                    setSelectedCueId(cue.id);
-                    setCurrentTime(cue.timestampSec);
-                  }}
-                  onVerifyCue={handleVerifyCue}
-                />
-              )}
-            </div>
-
-            <StageChecklistRail
-              session={activeSession}
-              activeStageId={activeStage.id}
-              servings={servings}
-              onSelectStage={(stg) => {
-                setCurrentTime(stg.startSec + 0.5);
-                const firstCue = activeSession.cues.find((c) => c.stageId === stg.id);
-                setSelectedCueId(firstCue?.id ?? null);
-              }}
-              onServingsChange={setServings}
-            />
-          </>
+      <main className="mx-auto max-w-6xl px-5 py-8">
+        {route === 'home' && (
+          <HomeView
+            videoDemo={videoDemo}
+            audioDemo={audioDemo}
+            onOpenSession={(id) => {
+              setActiveSessionId(id);
+              setRoute('workspace');
+            }}
+            onGoCreate={(m) => {
+              setCreateMode(m || 'video');
+              setRoute('create');
+            }}
+          />
         )}
 
-        {activeTab === 'upload' && (
-          <UploadAnalyzeView awsStatus={awsStatus} onSessionCreated={handleSessionCreated} />
+        {route === 'workspace' && (
+          <WorkspaceView
+            sessions={sessions}
+            session={activeSession}
+            onSelectSession={(id) => setActiveSessionId(id)}
+            onToggleStage={handleToggleStage}
+            onVerifyCue={handleVerifyCue}
+            onAttachPhoto={handleAttachPhoto}
+            servings={servings}
+            onServingsChange={setServings}
+          />
         )}
 
-        {activeTab === 'card' && <RecipeCardView session={activeSession} servings={servings} />}
+        {route === 'create' && (
+          <CreateView
+            initialMode={createMode}
+            awsStatus={awsStatus}
+            onSessionCreated={handleSessionCreated}
+          />
+        )}
 
-        {activeTab === 'architecture' && <ArchitectureView awsStatus={awsStatus} session={activeSession} />}
+        {route === 'card' && <RecipeCardView session={activeSession} servings={servings} />}
 
-        {activeTab === 'demo-kit' && <DemoKitView />}
+        {route === 'architecture' && <ArchitectureView awsStatus={awsStatus} session={activeSession} />}
+
+        {route === 'demo-kit' && <DemoKitView />}
       </main>
 
-      <footer className="no-print border-t border-slate-500/15 bg-slate-950/60 py-3 text-center">
-        <p className="font-mono-hud text-[10px] uppercase tracking-wider text-slate-500">
-          Andaaz Se · Built for WinterHacks 2026 (WeMakeDevs × AWS Builder Center) · Strands Agents + Transcribe + S3 + DynamoDB + Polly
-        </p>
+      <footer className="no-print border-t border-white/[0.06] py-6 text-center text-xs text-zinc-500">
+        Andaaz Se · Built on AWS Strands Agents for WinterHacks 2026 (WeMakeDevs × AWS Builder Center)
       </footer>
     </div>
   );

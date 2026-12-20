@@ -83,3 +83,56 @@ def test_analyze_and_verify_roundtrip() -> None:
     updated_cue = next(c for c in v.json()["cues"] if c["id"] == cue_id)
     assert updated_cue["status"] == "family-verified"
     assert updated_cue["confidence"] == 1.0
+
+
+def test_audio_only_session_and_media_upload() -> None:
+    s_list = client.get("/api/sessions")
+    assert s_list.status_code == 200
+    ids = {s["id"] for s in s_list.json()["sessions"]}
+    assert "demo-gajar-ka-halwa" in ids
+    assert "demo-nani-chai-audio" in ids
+
+    bad = client.post(
+        "/api/sessions/upload-media",
+        files={"file": ("hack.exe", b"nope", "application/octet-stream")},
+    )
+    assert bad.status_code == 400
+
+    up = client.post(
+        "/api/sessions/upload-media",
+        files={"file": ("voice.mp3", b"ID3faketest", "audio/mpeg")},
+    )
+    assert up.status_code == 200
+    meta = up.json()
+    assert meta["mediaType"] == "audio"
+
+    dl = client.get(meta["url"])
+    assert dl.status_code == 200
+
+    audio_sess = client.post(
+        "/api/sessions/analyze",
+        json={
+            "title": "Dadi Voice Note Dal",
+            "cookName": "Dadi",
+            "mediaType": "audio",
+            "audioUrl": meta["url"],
+            "transcriptText": "[00:05] Thoda sa jeera aur chutki bhar hing daal do\n[00:20] Jab khushboo aane lage tab dal palat dena",
+            "durationSec": 35,
+            "frameUrls": [],
+            "waveformPeaks": [0.2, 0.5, 0.8, 0.4, 0.6, 0.9, 0.7, 0.3, 0.5, 0.4, 0.2, 0.1],
+            "servings": 4,
+        },
+    )
+    assert audio_sess.status_code == 200
+    created = audio_sess.json()
+    assert created["mediaType"] == "audio"
+    assert created["audioUrl"] == meta["url"]
+    assert created["stages"][0]["frameUrl"] == ""
+
+    ph = client.post(
+        f"/api/sessions/{created['id']}/stages/{created['stages'][0]['id']}/photo",
+        json={"frameUrl": "/sample/frames/stage_02_ghee.jpg"},
+    )
+    assert ph.status_code == 200
+    assert ph.json()["stages"][0]["frameUrl"] == "/sample/frames/stage_02_ghee.jpg"
+

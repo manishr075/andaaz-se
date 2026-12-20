@@ -54,19 +54,19 @@ export function DemoKitView() {
   return (
     <div className="space-y-4">
       {/* Live Hot-Seat-style Hook Frame */}
-      <div className="editorial-cream overflow-hidden rounded-2xl border border-stone-300 shadow-2xl">
+      <div className="editorial-cream overflow-hidden rounded-3xl border border-stone-300 shadow-2xl">
         <div className="grid items-center gap-6 px-8 py-10 sm:px-14 md:grid-cols-[1.2fr_0.8fr]">
           <div>
-            <div className="font-mono-hud flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-stone-600">
+            <div className="font-mono-num flex items-center gap-2 text-xs font-medium uppercase tracking-widest text-stone-600">
               <span className="h-2 w-2 rounded-full bg-rose-600" />
-              Andaaz Se · Opening Hook Frame (screenshot or recreate in CapCut)
+              Andaaz Se · Opening Hook Frame
             </div>
-            <h2 className="font-editorial mt-4 text-5xl leading-[1.02] text-stone-950 sm:text-6xl">
+            <h2 className="font-display mt-4 text-5xl leading-[1.02] text-stone-950 sm:text-6xl">
               Dadi said &ldquo;thoda sa.&rdquo;
-              <span className="block italic text-rose-600">The mic missed the spoon.</span>
+              <span className="block italic text-rose-600">We caught the spoon.</span>
             </h2>
             <p className="mt-4 max-w-md text-sm text-stone-600">
-              Turn informal winter cooking clips into visual-cue recipes a first-timer can actually follow.
+              Turn informal winter cooking videos or voice notes into recipes a first-timer can follow.
             </p>
           </div>
 
@@ -83,7 +83,7 @@ export function DemoKitView() {
       </div>
 
       {/* Live Hot-Seat-style Outro Card using our bespoke generated illustration */}
-      <div className="editorial-cream relative overflow-hidden rounded-2xl border border-stone-300 shadow-2xl">
+      <div className="editorial-cream relative overflow-hidden rounded-3xl border border-stone-300 shadow-2xl">
         <div className="relative aspect-[16/9] w-full">
           <img
             src="/dadi-outro.jpg"
@@ -91,10 +91,10 @@ export function DemoKitView() {
             className="h-full w-full object-cover"
           />
           <div className="absolute inset-y-0 right-0 flex w-[42%] flex-col justify-center pr-6 sm:pr-12">
-            <h2 className="font-editorial text-4xl leading-none text-stone-950 sm:text-6xl lg:text-7xl">
+            <h2 className="font-display text-4xl leading-none text-stone-950 sm:text-6xl lg:text-7xl">
               Andaaz Se<span className="text-rose-600">.</span>
             </h2>
-            <p className="font-editorial mt-2 text-lg italic text-stone-800 sm:text-2xl lg:text-3xl">
+            <p className="font-display mt-2 text-lg italic text-stone-800 sm:text-2xl lg:text-3xl">
               Record it. Measure it. Cook it.
             </p>
             <div className="mt-4 inline-flex w-fit items-center rounded-full bg-stone-950 px-3.5 py-1.5 text-[10px] font-semibold text-stone-50 sm:px-4 sm:py-2 sm:text-xs">
@@ -108,41 +108,41 @@ export function DemoKitView() {
       </div>
 
       {/* Exact 2:05 Script */}
-      <div className="hud-panel rounded-xl p-5">
+      <div className="surface-card rounded-2xl p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Clapperboard className="h-4 w-4 text-amber-300" />
+            <Clapperboard className="h-4 w-4 text-amber-400" />
             <div>
-              <h3 className="text-sm font-bold text-white">2:05 Demo Video Script (Under 3:00 Limit)</h3>
-              <p className="text-[11px] text-slate-400">
-                Paste VO lines straight into ElevenLabs or record your own voice; record the dark app inside a cream canvas.
+              <h3 className="text-base font-semibold text-white">2:05 Demo Video Script (Under 3:00 Limit)</h3>
+              <p className="text-xs text-zinc-400">
+                Paste VO lines into ElevenLabs or record your voice; screen-record the app over a cream canvas.
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={copyScript}
-            className="flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400"
+            className="flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-400"
           >
             {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
             {copied ? 'Copied Script' : 'Copy Full Script'}
           </button>
         </div>
 
-        <div className="mt-4 grid gap-3 md:grid-cols-2">
+        <div className="mt-5 grid gap-3 md:grid-cols-2">
           {SCRIPT_SCENES.map((sc) => (
-            <div key={sc.chapter} className="rounded-lg border border-slate-500/20 bg-slate-950/65 p-3.5">
+            <div key={sc.chapter} className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4">
               <div className="flex items-center justify-between">
-                <span className="font-mono-hud rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
+                <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300">
                   {sc.chapter}
                 </span>
-                <span className="font-mono-hud text-[10px] text-slate-400">{sc.time}</span>
+                <span className="font-mono-num text-xs text-zinc-400">{sc.time}</span>
               </div>
-              <p className="mt-2 text-[11px] text-cyan-200/90">
-                <strong className="text-cyan-300">Visual:</strong> {sc.visual}
+              <p className="mt-2.5 text-xs text-zinc-300">
+                <strong className="text-white">Visual:</strong> {sc.visual}
               </p>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-200">
-                <strong className="text-white">VO:</strong> &ldquo;{sc.vo}&rdquo;
+              <p className="mt-1.5 text-sm leading-relaxed text-zinc-200">
+                &ldquo;{sc.vo}&rdquo;
               </p>
             </div>
           ))}
@@ -151,3 +151,4 @@ export function DemoKitView() {
     </div>
   );
 }
+

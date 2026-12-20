@@ -1,4 +1,5 @@
 export type ExecutionMode = 'demo' | 'local-strands' | 'aws-live';
+export type MediaType = 'video' | 'audio' | 'text';
 export type CueStatus = 'aligned' | 'needs-check' | 'family-verified';
 export type CueSource = 'audio' | 'gesture-inferred' | 'both' | 'human-verified';
 
@@ -8,8 +9,8 @@ export interface Ingredient {
   hindiName: string;
   baseGramsOrMl: number;
   unit: string;
-  displayApprox: string; // e.g., "2.5 tbsp" or "4 cups"
-  vaguePhrase?: string;  // e.g., "thoda sa"
+  displayApprox: string;
+  vaguePhrase?: string;
   note: string;
 }
 
@@ -25,7 +26,7 @@ export interface AmbiguityCue {
   visualEvidence: string;
   beginnerTranslation: string;
   estimatedMeasure: string;
-  confidence: number; // 0..1
+  confidence: number;
   source: CueSource;
   status: CueStatus;
   frameUrl: string;
@@ -36,14 +37,14 @@ export interface AmbiguityCue {
 export interface RecipeStage {
   id: string;
   index: number;
-  code: string;        // e.g. "STG-01"
+  code: string;
   title: string;
   shortTitle: string;
   startSec: number;
   endSec: number;
   durationLabel: string;
   flameLevel: 'Prep' | 'Low' | 'Medium-Low' | 'Medium' | 'Finish';
-  heatPercent: number; // 0..100 for radar visual
+  heatPercent: number;
   keyVisualCheck: string;
   dontSkipWarning: string;
   transcriptExcerpt: string;
@@ -69,10 +70,12 @@ export interface RecipeSession {
   cookName: string;
   recordedFor: string;
   city: string;
+  mediaType?: MediaType;
   baseServings: number;
   totalPrepLabel: string;
   videoDurationSec: number;
   videoUrl: string;
+  audioUrl?: string;
   language: string;
   isDemoData: boolean;
   dataLabel: string;
@@ -81,7 +84,7 @@ export interface RecipeSession {
   ingredients: Ingredient[];
   stages: RecipeStage[];
   cues: AmbiguityCue[];
-  waveformPeaks: number[]; // normalized 0..1
+  waveformPeaks: number[];
   trace: TraceEvent[];
   awsContext: {
     s3Bucket?: string;
@@ -109,5 +112,4 @@ export interface AwsStatus {
   disclaimer: string;
 }
 
-export type ActivePerspective = 'split' | 'dadi' | 'cook';
-export type ActiveTab = 'workspace' | 'upload' | 'card' | 'architecture' | 'demo-kit';
+export type AppRoute = 'home' | 'workspace' | 'create' | 'card' | 'architecture' | 'demo-kit';

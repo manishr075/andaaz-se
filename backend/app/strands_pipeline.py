@@ -188,14 +188,14 @@ def run_strands_analysis(
     language: str = "Hinglish (hi-IN / en-IN)",
     servings: int = 4,
     video_url: str = "",
+    audio_url: str = "",
+    media_type: str = "video",
+    waveform_peaks: list[float] | None = None,
 ) -> dict[str, Any]:
     """Execute the Andaaz Se alignment pipeline using AWS Strands Agents tools.
 
-    Transparency rule (no silent LLM fallbacks):
-    - If `USE_BEDROCK=true` and AWS credentials exist, runs `strands.Agent(model=BedrockModel(...))`
-      to orchestrate the tools and generate a richer beginner summary.
-    - Otherwise runs the exact same `@tool`-decorated Strands tools deterministically and labels
-      `executionMode='local-strands'` honestly in both the payload and trace inspector.
+    Supports video (with extracted keyframes), audio-only voice notes (with sensory cues
+    and optional photo attachments), and pasted transcript text.
     """
     t0 = time.perf_counter()
     trace: list[dict[str, Any]] = []
@@ -206,8 +206,10 @@ def run_strands_analysis(
             {"startSec": 16.0, "endSec": 22.0, "text": "Jab rang badal jaaye aur khushboo aane lage tab doodh daal dena."},
         ]
     effective_duration = max(duration_sec, max(s["endSec"] for s in segments), 12.0)
+    normalized_media = media_type if media_type in ("video", "audio", "text") else "video"
+    is_audio_only = normalized_media == "audio" or (not video_url and bool(audio_url))
 
-    if not frame_urls:
+    if not frame_urls and not is_audio_only:
         frame_urls = [
             "/sample/frames/stage_01_prep.jpg",
             "/sample/frames/stage_02_ghee.jpg",
@@ -230,20 +232,43 @@ def run_strands_analysis(
         }
     )
 
-    # Step 2: Execute Strands tool `align_cues_with_frames`
+    # Step 2: Execute Strands tool `align_cues_with_frames` (or sensory-cue mode for audio-only notes)
     t2 = time.perf_counter()
-    aligned_hits = align_cues_with_frames(vague_hits, frame_urls, effective_duration)
-    trace.append(
-        {
-            "id": f"tr-{uuid.uuid4().hex[:6]}",
-            "step": "Strands Tool: align_cues_with_frames",
-            "agent": "FrameAligner",
-            "detail": f"Linked {len(aligned_hits)} cues to {len(frame_urls)} extracted keyframes with before/after comparison indices.",
-            "timestamp": f"00:00.{int((time.perf_counter() - t0) * 100):02d}",
-            "status": "ok",
-            "latencyMs": max(1, int((time.perf_counter() - t2) * 1000)),
-        }
-    )
+    if frame_urls:
+        aligned_hits = align_cues_with_frames(vague_hits, frame_urls, effective_duration)
+        trace.append(
+            {
+                "id": f"tr-{uuid.uuid4().hex[:6]}",
+                "step": "Strands Tool: align_cues_with_frames",
+                "agent": "FrameAligner",
+                "detail": f"Linked {len(aligned_hits)} cues to {len(frame_urls)} extracted keyframes with before/after comparison indices.",
+                "timestamp": f"00:00.{int((time.perf_counter() - t0) * 100):02d}",
+                "status": "ok",
+                "latencyMs": max(1, int((time.perf_counter() - t2) * 1000)),
+            }
+        )
+    else:
+        aligned_hits = [
+            {
+                **hit,
+                "id": f"cue-{i + 1:02d}",
+                "frameIndex": -1,
+                "frameUrl": "",
+                "previousFrameUrl": "",
+            }
+            for i, hit in enumerate(vague_hits)
+        ]
+        trace.append(
+            {
+                "id": f"tr-{uuid.uuid4().hex[:6]}",
+                "step": "Audio-Only Cue Mode (No Video Frames)",
+                "agent": "FrameAligner",
+                "detail": f"Mapped {len(aligned_hits)} voice cues without video frames; enabled optional photo snap per step.",
+                "timestamp": f"00:00.{int((time.perf_counter() - t0) * 100):02d}",
+                "status": "warn",
+                "latencyMs": max(1, int((time.perf_counter() - t2) * 1000)),
+            }
+        )
 
     execution_mode = "local-strands"
     bedrock_note = "Deterministic Strands @tool execution (set USE_BEDROCK=true with AWS creds for live Bedrock Nova orchestration)."
@@ -310,7 +335,7 @@ def run_strands_analysis(
         )
 
     # Build stages deterministically across extracted frames / segments
-    stage_count = min(max(len(frame_urls), 2), 6)
+    stage_count = min(max(len(frame_urls) if frame_urls else len(segments), 2), 6)
     stage_span = effective_duration / stage_count
     stages: list[dict[str, Any]] = []
     cues: list[dict[str, Any]] = []
@@ -321,22 +346,26 @@ def run_strands_analysis(
         matching_segs = [s["text"] for s in segments if s_start <= s["startSec"] < s_end]
         if not matching_segs and i < len(segments):
             matching_segs = [segments[i]["text"]]
-        excerpt = " ".join(matching_segs)[:180] or f"Visual stage {i + 1} captured from recording."
-        frame_url = frame_urls[min(i, len(frame_urls) - 1)]
+        excerpt = " ".join(matching_segs)[:180] or f"Step {i + 1} captured from recording."
+        frame_url = frame_urls[min(i, len(frame_urls) - 1)] if frame_urls else ""
         stages.append(
             {
                 "id": f"stg-{i + 1:02d}",
                 "index": i + 1,
-                "code": f"STG-{i + 1:02d}",
-                "title": f"Stage {i + 1}: Visual Checkpoint",
+                "code": f"STEP {i + 1}",
+                "title": f"Step {i + 1}: {'Visual Checkpoint' if frame_url else 'Listen & Check Texture'}",
                 "shortTitle": f"Step {i + 1}",
                 "startSec": s_start,
                 "endSec": s_end,
-                "durationLabel": f"~{max(1, int(stage_span))}s clip",
+                "durationLabel": f"~{max(1, int(stage_span))}s",
                 "flameLevel": STAGE_FLAMES[min(i, len(STAGE_FLAMES) - 1)],
                 "heatPercent": STAGE_HEAT_PCT[min(i, len(STAGE_HEAT_PCT) - 1)],
-                "keyVisualCheck": f"Match pan texture & color shown in Frame {i + 1} before progressing.",
-                "dontSkipWarning": "Pause to verify any highlighted coral cue on this stage.",
+                "keyVisualCheck": (
+                    f"Match pan texture & color shown in Frame {i + 1} before progressing."
+                    if frame_url
+                    else "Audio-only note: follow the spoken cue below, or attach a quick photo to lock the visual target."
+                ),
+                "dontSkipWarning": "Pause to verify any highlighted cue on this step.",
                 "transcriptExcerpt": excerpt,
                 "frameUrl": frame_url,
                 "completed": False,
@@ -356,14 +385,18 @@ def run_strands_analysis(
                 "timestampSec": hit["timestampSec"],
                 "endSec": hit["endSec"],
                 "spokenHindi": hit["spokenHindi"],
-                "spokenEnglish": f"Spoken cue containing '{hit['vaguePhrase']}' — verify visually before adding.",
+                "spokenEnglish": f"Spoken cue containing '{hit['vaguePhrase']}' — verify before adding.",
                 "vaguePhrase": hit["vaguePhrase"],
                 "issueType": hit["issueType"],
-                "visualEvidence": hit["defaultVisual"],
+                "visualEvidence": (
+                    hit["defaultVisual"]
+                    if hit["frameUrl"]
+                    else f"Audio-only voice note: no camera frame available. {hit['defaultVisual']}"
+                ),
                 "beginnerTranslation": hit["defaultTip"],
                 "estimatedMeasure": hit["defaultMeasure"],
-                "confidence": 0.74 if hit["issueType"] in ("aroma-cue", "gesture-missed") else 0.82,
-                "source": "gesture-inferred" if hit["issueType"] in ("aroma-cue", "gesture-missed") else "both",
+                "confidence": 0.68 if not hit["frameUrl"] else (0.74 if hit["issueType"] in ("aroma-cue", "gesture-missed") else 0.82),
+                "source": "audio" if not hit["frameUrl"] else ("gesture-inferred" if hit["issueType"] in ("aroma-cue", "gesture-missed") else "both"),
                 "status": "needs-check",
                 "frameUrl": hit["frameUrl"],
                 "previousFrameUrl": hit["previousFrameUrl"],
@@ -418,30 +451,43 @@ def run_strands_analysis(
         )
 
     session_id = f"sess-{uuid.uuid4().hex[:8]}"
+    final_peaks = (
+        [round(min(max(float(p), 0.08), 1.0), 2) for p in waveform_peaks[:80]]
+        if waveform_peaks and len(waveform_peaks) >= 12
+        else _generate_waveform(56, [c["timestampSec"] for c in cues], effective_duration)
+    )
+    final_media = "audio" if is_audio_only else normalized_media
+    label_map = {
+        "video": "Your Video · Strands Analyzed",
+        "audio": "Your Audio Note · Strands Analyzed",
+        "text": "Your Transcript · Strands Analyzed",
+    }
     return {
         "id": session_id,
         "title": title.strip() or "Untitled Family Recipe",
         "subtitle": bedrock_note,
         "cookName": cook_name.strip() or "Family Cook",
         "recordedFor": "First-time cook",
-        "city": "Local Upload",
+        "city": "Uploaded Media",
+        "mediaType": final_media,
         "baseServings": max(servings, 1),
-        "totalPrepLabel": f"{len(stages)} aligned stages",
+        "totalPrepLabel": f"{len(stages)} steps",
         "videoDurationSec": round(effective_duration, 1),
         "videoUrl": video_url,
+        "audioUrl": audio_url,
         "language": language,
         "isDemoData": False,
-        "dataLabel": "USER UPLOAD · STRANDS ANALYZED",
+        "dataLabel": label_map.get(final_media, "Uploaded · Strands Analyzed"),
         "createdAt": datetime.now(timezone.utc).isoformat(),
         "executionMode": execution_mode,
         "ingredients": ingredients,
         "stages": stages,
         "cues": cues,
-        "waveformPeaks": _generate_waveform(56, [c["timestampSec"] for c in cues], effective_duration),
+        "waveformPeaks": final_peaks,
         "trace": trace,
         "awsContext": {
-            "s3Bucket": settings.s3_bucket or "(local browser frames)",
-            "s3Key": f"sessions/{session_id}/source.mp4",
+            "s3Bucket": settings.s3_bucket or "(local media store)",
+            "s3Key": f"sessions/{session_id}/media",
             "transcribeJobName": f"andaaz-se-{session_id}",
             "dynamoTable": settings.dynamo_table or "local-json-store (data/sessions.json)",
             "region": settings.aws_region,

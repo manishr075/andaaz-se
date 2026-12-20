@@ -8,9 +8,11 @@ import boto3
 from botocore.exceptions import BotoCoreError, ClientError
 
 from .config import DATA_DIR, settings
-from .sample_data import SAMPLE_HALWA_SESSION
+from .sample_data import SAMPLE_SESSIONS
 
 SESSIONS_FILE = DATA_DIR / "sessions.json"
+MEDIA_DIR = DATA_DIR / "media"
+MEDIA_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def _boto_kwargs() -> dict[str, Any]:
@@ -40,16 +42,17 @@ class SessionStore:
 
     def _read_local(self) -> dict[str, dict[str, Any]]:
         if not SESSIONS_FILE.exists():
-            data = {SAMPLE_HALWA_SESSION["id"]: copy.deepcopy(SAMPLE_HALWA_SESSION)}
+            data = {s["id"]: copy.deepcopy(s) for s in SAMPLE_SESSIONS}
             self._write_local(data)
             return data
         try:
             raw = json.loads(SESSIONS_FILE.read_text(encoding="utf-8"))
-            if SAMPLE_HALWA_SESSION["id"] not in raw:
-                raw[SAMPLE_HALWA_SESSION["id"]] = copy.deepcopy(SAMPLE_HALWA_SESSION)
+            for sample in SAMPLE_SESSIONS:
+                if sample["id"] not in raw:
+                    raw[sample["id"]] = copy.deepcopy(sample)
             return raw
         except Exception:
-            data = {SAMPLE_HALWA_SESSION["id"]: copy.deepcopy(SAMPLE_HALWA_SESSION)}
+            data = {s["id"]: copy.deepcopy(s) for s in SAMPLE_SESSIONS}
             self._write_local(data)
             return data
 
@@ -62,8 +65,9 @@ class SessionStore:
                 resp = self._table.scan(Limit=30)
                 items = resp.get("Items", [])
                 parsed = [json.loads(i["payload"]) if "payload" in i else i for i in items]
-                if not any(s.get("id") == SAMPLE_HALWA_SESSION["id"] for s in parsed):
-                    parsed.insert(0, copy.deepcopy(SAMPLE_HALWA_SESSION))
+                for sample in reversed(SAMPLE_SESSIONS):
+                    if not any(s.get("id") == sample["id"] for s in parsed):
+                        parsed.insert(0, copy.deepcopy(sample))
                 return parsed
             except (BotoCoreError, ClientError):
                 pass
@@ -177,3 +181,4 @@ def synthesize_polly_mp3(text: str) -> bytes | None:
         return resp["AudioStream"].read()
     except (BotoCoreError, ClientError):
         return None
+

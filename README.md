@@ -8,12 +8,12 @@ Every winter, thousands of students living away from home call their parents or 
 
 ### What it does
 
-Andaaz Se splits a single family cooking recording into a **dual-perspective HUD** inspired by tactical simulation tools:
+Andaaz Se accepts **both cooking videos and audio-only voice notes** (plus live in-browser mic/camera recording with `MediaRecorder`) and turns them into a calm, beginner-friendly step-by-step recipe:
 
-* **Dadi's Moment (`CAM-01`)** plays the clip alongside a **cue-synced waveform timeline**. Coral spikes pinpoint every unmeasured phrase (`thoda sa ghee`, `ek mutthi khoya`), visual transition (`jab rang badal jaaye`), and aroma cue (`jab khushboo aane lage`) that a microphone alone cannot resolve.
-* **First-Timer Guided View (`COOK-POV`)** pairs every stage with a **Before → Target Visual Gate**, a built-in step timer, hands-free **Read Aloud** (Amazon Polly Neural when live; Web Speech API locally), deterministic **ingredient scaling** (`2 / 4 / 6 / 8` servings), and **family-verified lock-in** so uncertain AI estimates never get treated as fact.
-* **Upload & Analyze** accepts any local video file, extracts real keyframes directly in your browser via HTML5 `<canvas>`, checks for an optional Amazon S3 presigned upload URL, and runs the **AWS Strands Agents** `@tool` pipeline to produce a new interactive recipe workspace.
-* **Editorial Printable Recipe Card** formats the verified recipe on a warm cream print-ready sheet (plus Markdown & JSON export) for family WhatsApp groups.
+* **Home (3-second onboarding)** lets a new user choose immediately between **Dadi's Gajar ka Halwa (Video Demo)**, **Nani's Winter Masala Chai (Audio Voice-Note Demo)**, or uploading/recording their own clip.
+* **Cook Guide (`Step-by-Step`, `Ingredients`, `Transcript & AWS` tabs)** uses progressive disclosure: an adaptive **Video Player** (keyframe Before → Target comparison) or **Audio Story Mode** (warm waveform player + live quote + optional photo-snap per step), a timer, hands-free **Read Aloud** (Amazon Polly Neural when live; Web Speech API locally), deterministic **ingredient scaling** (`2 / 4 / 6 / 8` servings), and inline **Confirm / Edit** verification.
+* **Create Studio (`Upload Video` · `Upload Audio` · `Record Live`)** extracts real video keyframes via `<canvas>`, decodes real audio waveforms via Web Audio API, supports **MP3 / WAV / M4A / OGG / OPUS / WebM / MP4 / MOV**, saves uploads locally (`POST /api/sessions/upload-media`) or to S3 presigned URLs, and runs the **AWS Strands Agents** `@tool` pipeline.
+* **Editorial Printable Recipe Card** formats the verified recipe (video or audio-only) on a warm cream print-ready sheet with Markdown & JSON export.
 
 ### Who it's for
 
@@ -97,3 +97,4 @@ sam deploy --guided
 ### Demo Video Kit
 
 Open the **`Demo Kit`** tab inside the app (or inspect `demo-kit/dadi-outro.jpg`) for the ready-to-read **2:05 script**, opening hook card, and editorial outro illustration.
+

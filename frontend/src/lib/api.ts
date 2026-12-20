@@ -1,4 +1,4 @@
-import type { AmbiguityCue, AwsStatus, RecipeSession } from '../types';
+import type { AmbiguityCue, AwsStatus, MediaType, RecipeSession } from '../types';
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') || '';
 
@@ -19,17 +19,17 @@ export async function fetchAwsStatus(): Promise<AwsStatus> {
       backendConnected: false,
       mode: 'demo',
       strandsInstalled: false,
-      strandsVersion: 'static-preview',
+      strandsVersion: 'offline',
       bedrockConfigured: false,
       awsCredentialsPresent: false,
       localstackDetected: false,
-      s3Bucket: 'not-connected (static preview)',
+      s3Bucket: 'browser-only',
       dynamoTable: 'browser-localStorage',
       region: 'ap-south-1',
       pollyAvailable: false,
       transcribeAvailable: false,
       disclaimer:
-        'Static preview mode (no API server detected). Start the FastAPI + Strands Agents backend (`uv run uvicorn app.main:app --port 8000`) for live analysis & persistence, or connect your AWS Free Tier API Gateway URL via VITE_API_URL.',
+        'Static browser preview (API offline). Start FastAPI + Strands Agents locally (`uv run uvicorn app.main:app --port 8000`) or set VITE_API_URL.',
     };
   }
 }
@@ -54,6 +54,28 @@ export interface AnalyzePayload {
   language: string;
   servings: number;
   videoUrl?: string;
+  audioUrl?: string;
+  mediaType: MediaType;
+  waveformPeaks?: number[];
+}
+
+export async function uploadMediaFile(file: Blob, filename: string): Promise<{ url: string; mediaType: string } | null> {
+  try {
+    const fd = new FormData();
+    fd.append('file', file, filename);
+    const res = await fetch(`${API_BASE}/api/sessions/upload-media`, {
+      method: 'POST',
+      body: fd,
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { url: string; mediaType: string };
+    return {
+      url: data.url.startsWith('http') ? data.url : `${API_BASE}${data.url}`,
+      mediaType: data.mediaType,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function analyzeSession(payload: AnalyzePayload): Promise<RecipeSession> {
@@ -62,10 +84,26 @@ export async function analyzeSession(payload: AnalyzePayload): Promise<RecipeSes
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  if (!res.ok) {
-    throw new Error(`Analyze API returned ${res.status}`);
-  }
+  if (!res.ok) throw new Error(`Analyze API returned ${res.status}`);
   return (await res.json()) as RecipeSession;
+}
+
+export async function attachStagePhotoApi(
+  sessionId: string,
+  stageId: string,
+  frameUrl: string,
+): Promise<RecipeSession | null> {
+  try {
+    const res = await fetch(`${API_BASE}/api/sessions/${sessionId}/stages/${stageId}/photo`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ frameUrl }),
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as RecipeSession;
+  } catch {
+    return null;
+  }
 }
 
 export async function verifyCueApi(
@@ -114,12 +152,11 @@ export async function requestS3UploadUrl(filename: string, contentType: string):
     if (!res.ok) return { enabled: false, mode: 'error', message: `HTTP ${res.status}` };
     return await res.json();
   } catch {
-    return { enabled: false, mode: 'offline', message: 'Backend offline; keeping video frames locally in browser.' };
+    return { enabled: false, mode: 'offline', message: 'Backend offline; using browser storage.' };
   }
 }
 
 export async function speakWithPollyOrBrowser(text: string): Promise<'polly' | 'browser' | 'unsupported'> {
-  // Try Amazon Polly first if live backend supports it
   try {
     const res = await fetch(`${API_BASE}/api/polly/speak`, {
       method: 'POST',

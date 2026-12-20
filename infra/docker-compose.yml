@@ -10,3 +10,4 @@ services:
       - DEBUG=0
     volumes:
       - './localstack-init:/etc/localstack/init/ready.d'
+

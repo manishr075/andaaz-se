@@ -1,106 +1,108 @@
 @import "tailwindcss";
 
 :root {
-  --bg-stage: #080a10;
-  --bg-surface: rgba(14, 18, 28, 0.86);
-  --bg-panel: rgba(19, 24, 38, 0.78);
-  --border-hud: rgba(148, 163, 184, 0.2);
-  --accent-cyan: #22d3ee;
+  --bg-canvas: #0b0d12;
+  --bg-surface: #12151d;
+  --bg-elevated: #181c27;
+  --border-hairline: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
   --accent-amber: #f59e0b;
-  --accent-emerald: #22c55e;
-  --accent-coral: #f43f5e;
-  --text-main: #f8fafc;
-  --text-muted: #94a3b8;
+  --accent-amber-soft: rgba(245, 158, 11, 0.14);
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
 }
 
 @layer base {
-  body {
-    font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
-    background-color: var(--bg-stage);
-    color: var(--text-main);
-    overflow-x: hidden;
+  html {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    scroll-behavior: smooth;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
   }
 
-  .font-mono-hud {
-    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-  }
-
-  .font-editorial {
+  .font-display {
     font-family: 'Instrument Serif', Georgia, serif;
   }
+
+  .font-mono-num {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
 }
 
-/* Subtle tactical grid backdrop matching CampusEvac command-center aesthetic */
-.hud-grid-bg {
-  background-image:
-    radial-gradient(circle at 18% 12%, rgba(245, 158, 11, 0.08), transparent 36%),
-    radial-gradient(circle at 82% 18%, rgba(34, 211, 238, 0.07), transparent 38%),
-    radial-gradient(circle at 50% 100%, rgba(34, 197, 94, 0.05), transparent 42%),
-    linear-gradient(rgba(148, 163, 184, 0.045) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(148, 163, 184, 0.045) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 100% 100%, 36px 36px, 36px 36px;
-}
-
-.hud-panel {
+/* Calm layered surfaces — no rainbow neon borders */
+.surface-card {
   background: var(--bg-surface);
-  border: 1px solid var(--border-hud);
-  backdrop-filter: blur(12px);
-  box-shadow: 0 10px 35px -12px rgba(0, 0, 0, 0.65);
+  border: 1px solid var(--border-hairline);
 }
 
-.hud-panel-cyan {
-  border-color: rgba(34, 211, 238, 0.45);
-  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.12), 0 10px 35px -14px rgba(34, 211, 238, 0.25);
+.surface-elevated {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
 }
 
-.hud-panel-amber {
-  border-color: rgba(245, 158, 11, 0.5);
-  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.14), 0 10px 35px -14px rgba(245, 158, 11, 0.25);
+.ambient-hero {
+  background:
+    radial-gradient(circle at 15% 15%, rgba(245, 158, 11, 0.1), transparent 42%),
+    radial-gradient(circle at 82% 25%, rgba(251, 146, 60, 0.07), transparent 38%),
+    radial-gradient(circle at 50% 95%, rgba(52, 211, 153, 0.04), transparent 40%);
 }
 
-.hud-panel-coral {
-  border-color: rgba(244, 63, 94, 0.5);
-  box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.12), 0 10px 35px -14px rgba(244, 63, 94, 0.2);
+.audio-ambient {
+  background:
+    radial-gradient(circle at 22% 18%, rgba(245, 158, 11, 0.2), transparent 50%),
+    radial-gradient(circle at 80% 80%, rgba(244, 63, 94, 0.12), transparent 50%),
+    linear-gradient(160deg, #17141d 0%, #10131b 100%);
 }
 
-.hud-panel-emerald {
-  border-color: rgba(34, 197, 94, 0.45);
-  box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.12), 0 10px 35px -14px rgba(34, 197, 94, 0.22);
-}
-
-/* Warm cream editorial canvas for the shareable recipe card & Hot-Seat outro preview */
+/* Warm cream editorial canvas for the shareable recipe card & Demo Kit */
 .editorial-cream {
   background-color: #faf8f4;
   background-image:
-    radial-gradient(circle at 8% 12%, rgba(251, 191, 155, 0.35), transparent 36%),
-    radial-gradient(circle at 18% 92%, rgba(167, 243, 208, 0.32), transparent 38%),
-    radial-gradient(circle at 90% 45%, rgba(221, 214, 254, 0.35), transparent 40%);
-  color: #141414;
+    radial-gradient(circle at 8% 12%, rgba(251, 191, 155, 0.34), transparent 38%),
+    radial-gradient(circle at 18% 92%, rgba(167, 243, 208, 0.3), transparent 40%),
+    radial-gradient(circle at 90% 45%, rgba(221, 214, 254, 0.32), transparent 42%);
+  color: #18181b;
 }
 
-/* Custom slim dark scrollbar */
+.fluid-hero-title {
+  font-size: clamp(2.8rem, 6vw, 4.75rem);
+  line-height: 0.98;
+  letter-spacing: -0.02em;
+}
+
+/* Accessible focus rings */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid #f59e0b;
+  outline-offset: 2px;
+}
+
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
 }
 ::-webkit-scrollbar-track {
-  background: rgba(15, 23, 42, 0.4);
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.28);
+  background: rgba(255, 255, 255, 0.16);
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.48);
+  background: rgba(255, 255, 255, 0.28);
 }
 
-@keyframes pulseRing {
-  0%, 100% { opacity: 0.9; transform: scale(1); }
-  50% { opacity: 0.45; transform: scale(1.18); }
+@keyframes softPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(1.22); }
 }
 
-.animate-pulse-ring {
-  animation: pulseRing 2s ease-in-out infinite;
+.animate-soft-pulse {
+  animation: softPulse 1.8s ease-in-out infinite;
 }
 
 @media print {

@@ -112,3 +112,4 @@ Outputs:
   SessionsTableName:
     Description: DynamoDB table storing aligned recipe sessions and family overrides
     Value: !Ref SessionsTable
+

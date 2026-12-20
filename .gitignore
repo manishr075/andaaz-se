@@ -2,8 +2,10 @@ node_modules/
 frontend/dist/
 backend/.venv/
 backend/data/sessions.json
+backend/data/media/
 backend/__pycache__/
 **/__pycache__/
 .env
 *.pyc
 .aws-sam/
+
