@@ -33,7 +33,11 @@ def _boto_kwargs() -> dict[str, Any]:
 
 
 def _s3():
-    return boto3.client("s3", config=Config(signature_version="s3v4"), **_boto_kwargs())
+    args = _boto_kwargs()
+    if not settings.localstack_endpoint and settings.aws_region == "ap-south-1":
+        # Avoid redirects on presigned browser PUTs to newly created Mumbai buckets.
+        args["endpoint_url"] = "https://s3.ap-south-1.amazonaws.com"
+    return boto3.client("s3", config=Config(signature_version="s3v4"), **args)
 
 
 def media_name(url: str) -> str:
@@ -47,7 +51,7 @@ def media_name(url: str) -> str:
 def playback(session: dict) -> dict:
     result = dict(session)
     if settings.s3_bucket:
-        for field in ("audioUrl", "videoUrl"):
+        for field in ("audioUrl", "videoUrl", "voice", "movie"):
             uri = result.get(field)
             if uri:
                 name = media_name(uri)
@@ -174,8 +178,11 @@ class SessionStore:
                 data = self._read_local()
                 del data[sid]
                 self._write_local(data)
-            uri = existing.get("videoUrl") or existing.get("audioUrl")
-            if uri and not any(uri in (s.get("videoUrl"), s.get("audioUrl")) for s in self.list_sessions()):
+            fields = ("videoUrl","audioUrl","voice","movie")
+            retained = {s.get(k) for s in self.list_sessions() for k in fields}
+            for uri in {existing.get(k) for k in fields} - retained:
+                if not uri:
+                    continue
                 name = media_name(uri)
                 if settings.s3_bucket:
                     _s3().delete_object(Bucket=settings.s3_bucket, Key=f"uploads/{name}")
@@ -199,7 +206,12 @@ def create_presigned_upload(filename: str, content_type: str, size: int) -> dict
 def start_transcribe_job(job_name: str, s3_uri: str, language_code: str) -> dict:
     if not (settings.cloud and settings.s3_bucket):
         raise HTTPException(503, "Amazon Transcribe is not configured.")
-    media_name(s3_uri)
+    name = media_name(s3_uri)
+    if Path(name).suffix not in {".mp4", ".webm", ".m4a", ".wav", ".mp3", ".ogg"}:
+        raise HTTPException(422, "Use MP4, WebM, WAV, MP3, Ogg or M4A for Amazon Transcribe.")
+    info = _s3().head_object(Bucket=settings.s3_bucket, Key="uploads/" + name)
+    if not 0 < info["ContentLength"] <= MAX_UPLOAD_BYTES:
+        raise HTTPException(422, "Choose a non-empty recording up to 80 MB.")
     tx = boto3.client("transcribe", **_boto_kwargs())
     params = {
         "TranscriptionJobName": job_name, "Media": {"MediaFileUri": s3_uri},
@@ -213,13 +225,16 @@ def start_transcribe_job(job_name: str, s3_uri: str, language_code: str) -> dict
     return {"jobName": job_name, "status": job["TranscriptionJobStatus"]}
 
 
-def transcribed_lines(parsed: dict) -> str:
+def transcribed_lines(parsed: dict, marks: list | None = None) -> str:
     lines, words, start = [], [], None
     for item in parsed.get("results", {}).get("items", []):
         content = item["alternatives"][0]["content"]
         if item.get("type") == "pronunciation":
             if start is None:
                 start = float(item.get("start_time", 0))
+            if marks is not None and "start_time" in item:
+                offset = sum(len(w) + 1 for w in words)
+                marks.append({"line": len(lines), "offset": offset, "time": float(item["start_time"])})
             words.append(content)
         elif words:
             words[-1] += content
@@ -242,11 +257,16 @@ def get_transcribe_job_result(job_name: str) -> dict:
     if status != "COMPLETED":
         return {"status": status, "failureReason": job.get("FailureReason")}
     body = _s3().get_object(Bucket=settings.s3_bucket, Key=f"transcripts/{job_name}.json")["Body"]
-    return {"status": status, "timestampedText": transcribed_lines(json.load(body))}
+    marks = []
+    with body:
+        text = transcribed_lines(json.load(body), marks)
+    if len(text) > 12000 or len(text.splitlines()) > 300 or len(marks) > 6000:
+        raise HTTPException(422, "Transcript too long. Split the recording into shorter clips.")
+    return {"status": status, "timestampedText": text, "marks": marks}
 
 
 def synthesize_polly_mp3(text: str) -> bytes | None:
-    if not settings.cloud:
+    if not settings.cloud or not settings.polly_voice_id:
         return None
     try:
         polly = boto3.client("polly", **_boto_kwargs())

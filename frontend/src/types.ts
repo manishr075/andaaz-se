@@ -7,6 +7,7 @@ export interface Ingredient {
 export interface Cue {
   id: string;
   stageId: string;
+  wordTimed?: boolean;
   timestampSec: number;
   vaguePhrase: string;
   issueType: string;
@@ -39,6 +40,11 @@ export interface Summary {
   thumbnail: string;
 }
 export interface Recipe extends Omit<Summary, 'stepCount' | 'openCues' | 'thumbnail'> {
+  memory?: string;
+  cover?: string;
+  link?: string;
+  voice?: string;
+  movie?: string;
   language: string;
   baseServings: number;
   videoDurationSec: number;
@@ -56,6 +62,7 @@ export interface Status {
   accessRequired: boolean;
   storage: string;
   s3Enabled: boolean;
+  localSpeech?: boolean;
   transcribeAvailable: boolean;
   bedrockConfigured: boolean;
   pollyAvailable: boolean;

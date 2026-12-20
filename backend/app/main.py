@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from mangum import Mangum
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from . import speech
 from .aws_services import (
     MAX_UPLOAD_BYTES, MEDIA_DIR, SAFE_NAME, create_presigned_upload, get_transcribe_job_result,
     media_name, playback, start_transcribe_job, store, synthesize_polly_mp3,
@@ -55,7 +56,14 @@ Photo = Annotated[str, StringConstraints(max_length=150_000, pattern=r"^data:ima
 Revision = Annotated[int | None, Header(alias="If-Match")]
 
 
+class WordMark(Payload):
+    line: int = Field(ge=0, lt=300)
+    offset: int = Field(ge=0, le=12000)
+    time: float = Field(ge=0, le=3600)
+
+
 class AnalyzeRequest(Payload):
+    marks: list[WordMark] = Field(default_factory=list, max_length=6000)
     title: str = Field(min_length=1, max_length=120)
     cookName: str = Field(default="", max_length=80)
     transcriptText: str = Field(min_length=1, max_length=12000)
@@ -67,6 +75,27 @@ class AnalyzeRequest(Payload):
     audioUrl: str = Field(default="", max_length=512)
     mediaType: Literal["video", "audio", "text"] = "text"
     waveformPeaks: list[Annotated[float, Field(ge=0, le=1)]] = Field(default_factory=list, max_length=100)
+
+
+class Keepsake(Payload):
+    memory: str = Field(default="", max_length=1500)
+    link: str = Field(default="", max_length=1200, pattern=r"^(https://[^\s]+)?$")
+    cover: Photo | None = None
+    voice: str | None = None
+    movie: str | None = None
+
+
+@app.post("/api/sessions/{session_id}/keepsake")
+def save_keepsake(session_id: str, req: Keepsake, revision: Revision = None):
+    edits = req.model_dump(exclude_unset=True)
+    for key in ("voice", "movie"):
+        if edits.get(key):
+            name = media_name(edits[key])
+            if not settings.s3_bucket and not (MEDIA_DIR / name).is_file():
+                raise HTTPException(404, "Recording missing.")
+    with store.update(session_id, revision) as session:
+        session.update(edits)
+    return playback(session)
 
 
 class StagePhotoRequest(Payload):
@@ -122,10 +151,10 @@ def health():
 def aws_status():
     return {
         "mode": "localstack" if settings.localstack_endpoint else "aws-live" if settings.cloud else "local-strands",
-        "strandsInstalled": True, "strandsVersion": importlib.metadata.version("strands-agents"),
+        "localSpeech": speech.available(), "strandsInstalled": True, "strandsVersion": importlib.metadata.version("strands-agents"),
         "storage": store.backend_name, "region": settings.aws_region,
         "accessRequired": bool(settings.access_key), "s3Enabled": bool(settings.s3_bucket),
-        "pollyAvailable": settings.cloud, "transcribeAvailable": settings.cloud and bool(settings.s3_bucket),
+        "pollyAvailable": settings.cloud and bool(settings.polly_voice_id), "transcribeAvailable": settings.cloud and bool(settings.s3_bucket),
         "bedrockConfigured": settings.use_bedrock and settings.cloud,
     }
 
@@ -137,7 +166,7 @@ def list_sessions(summary: bool = False):
         items = [{
             "id": s["id"], "title": s["title"], "cookName": s["cookName"], "mediaType": s["mediaType"],
             "stepCount": len(s["stages"]), "openCues": sum(c["status"] != "family-verified" for c in s["cues"]),
-            "thumbnail": next((st["frameUrl"] for st in s["stages"] if st["frameUrl"]), ""),
+            "thumbnail": s.get("cover") or next((st["frameUrl"] for st in s["stages"] if st["frameUrl"]), ""),
             "revision": s.get("revision", 0), "createdAt": s["createdAt"],
         } for s in sessions]
     else:
@@ -201,7 +230,7 @@ def analyze_session(req: AnalyzeRequest):
     try:
         session = run_strands_analysis(
             req.title, req.cookName, req.transcriptText, req.durationSec, req.frameUrls,
-            req.language, req.servings, req.videoUrl, req.audioUrl, req.mediaType, req.waveformPeaks,
+            req.language, req.servings, req.videoUrl, req.audioUrl, req.mediaType, req.waveformPeaks, [m.model_dump() for m in req.marks],
         )
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
@@ -266,6 +295,16 @@ def scale_session(session_id: str, req: ScaleRequest):
 def upload_url(req: UploadUrlRequest):
     new_filename(req.filename)
     return create_presigned_upload(req.filename, req.contentType, req.size)
+
+
+@app.post("/api/transcribe/local")
+def local_speech(file: UploadFile, language: Literal["auto", "hi-IN", "en-IN"] = "auto"):
+    if not speech.available():
+        raise HTTPException(503, "Start the local app with --speech or import captions.")
+    new_filename(file.filename or "")
+    if not file.size or file.size > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "Choose a non-empty recording up to 80 MB.")
+    return speech.transcribe(file.file, None if language == "auto" else language[:2])
 
 
 @app.post("/api/transcribe/start")

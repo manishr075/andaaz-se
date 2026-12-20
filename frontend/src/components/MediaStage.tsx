@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Camera, ImagePlus } from 'lucide-react';
 import type { Recipe, Stage, Update } from '../types';
 import { describe, formatTime, mediaSource } from '../lib/api';
-import { readPhoto, snapshot } from '../lib/videoFrames';
+import { nearbyFrames, readPhoto, snapshot } from '../lib/videoFrames';
 
 interface Props {
   recipe: Recipe;
@@ -17,6 +17,11 @@ export function MediaStage({recipe, current, select, update, busy}: Props) {
   const [url, setUrl] = useState('');
   const [time, setTime] = useState(current.startSec);
   const [error, setError] = useState('');
+  const [choice, choose] = useState('');
+  const cues = recipe.cues.filter(c => c.stageId === current.id);
+  const cue = cues.find(c => c.id === choice) ?? cues[0];
+  const [samples, setSamples] = useState<{time:number;image:string}[]>([]);
+  const [sampleError, setSampleError] = useState('');
   const video = recipe.mediaType === 'video';
   const withMedia = recipe.mediaType !== 'text';
   const raw = recipe.videoUrl || recipe.audioUrl;
@@ -43,6 +48,16 @@ export function MediaStage({recipe, current, select, update, busy}: Props) {
     }
     fromClock.current = '';
   }, [current.id, current.startSec]);
+
+  useEffect(() => {
+    setSamples([]); setSampleError('');
+    if (!video || !url || !cue) return;
+    const controller = new AbortController();
+    nearbyFrames(url, cue.timestampSec, controller.signal)
+      .then(frames => { if (!controller.signal.aborted) setSamples(frames); })
+      .catch(() => { if (!controller.signal.aborted) setSampleError('Use the player to choose a frame instead.'); });
+    return () => controller.abort();
+  }, [video,url,cue?.id,cue?.timestampSec]);
 
   function tick(t: number) {
     setTime(t);
@@ -83,6 +98,22 @@ export function MediaStage({recipe, current, select, update, busy}: Props) {
       </div>}
       <div className="row wrap"><small>{formatTime(time)} / {formatTime(recipe.videoDurationSec)}</small>
         {video && <button className="bare accent" disabled={busy || !url} onClick={() => pin()}><Camera/>Use this frame</button>}</div>
+    </div>}
+    {video && cue && <div className="moments stack compact">
+      <strong>Which frame shows “{cue.vaguePhrase}”?</strong>
+      {cues.length>1 && <select aria-label="Phrase to review" value={cue.id} onChange={e=>choose(e.target.value)}>
+        {cues.map(c=><option key={c.id} value={c.id}>{c.vaguePhrase} · {formatTime(c.timestampSec)}</option>)}
+      </select>}
+      <small>{cue.wordTimed?'Word time':current.estimatedTime?'Estimated step time':'Step time'} · {formatTime(cue.timestampSec)}. Select a still to save it for this step.</small>
+      {!samples.length && <small role="status">{sampleError || 'Finding nearby frames…'}</small>}
+      <div className="stills">{samples.map(({time,image})=><button key={time} disabled={busy}
+        aria-pressed={!!current.pickedByCook && current.frameTime===time}
+        onClick={async ()=>{
+          media.current?.pause();
+          setError('');
+          try { await update('stages/'+current.id+'/photo',{frameUrl:image,frameTime:time}); }
+          catch(e) { setError(describe(e)); }
+        }}><img src={image} alt=""/>{time.toFixed(2)}s</button>)}</div>
     </div>}
     {current.frameUrl && <figure className="pinned">
       <img src={current.frameUrl} alt={'Reference for step '+current.index}/>

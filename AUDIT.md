@@ -1,3 +1,5 @@
+The audit below describes the original uploaded version. See README.md for changes to attachments and permissions in the antique edition.
+
 # Andaaz Se audit
 
 ## What changed

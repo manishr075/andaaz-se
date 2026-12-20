@@ -107,3 +107,32 @@ export function parseCaptions(raw: string) {
   if (!lines.length) throw new Error('No captions found. Check the file or paste the steps.');
   return lines.join('\n');
 }
+
+// Seek a separate decoder so exploring a gesture never moves the main player.
+export async function nearbyFrames(url:string, centre:number, signal:AbortSignal) {
+  const el = document.createElement('video');
+  el.crossOrigin='anonymous';
+  el.muted=true;
+  el.playsInline=true;
+  const release = () => { el.removeAttribute('src'); el.load(); };
+  signal.addEventListener('abort', release, {once:true});
+  try {
+    const loaded = waitFor(el, 'loadedmetadata');
+    el.src = url;
+    await loaded;
+    const times = new Set([-1.5,-.75,0,.75,1.5].map(delta =>
+      Math.max(0,Math.min(centre+delta,el.duration-.04))));
+    const frames = [];
+    for (const time of times) {
+      signal.throwIfAborted();
+      const ready = waitFor(el,'seeked');
+      el.currentTime = time;
+      await ready;
+      frames.push({time, image:snapshot(el)});
+    }
+    return frames;
+  } finally {
+    signal.removeEventListener('abort',release);
+    release();
+  }
+}

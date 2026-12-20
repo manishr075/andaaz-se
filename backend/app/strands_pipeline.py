@@ -97,8 +97,10 @@ def detect_vague_phrases(segments: list[dict[str, Any]]) -> list[dict[str, Any]]
     for i, segment in enumerate(segments):
         for m in PHRASE.finditer(segment["text"]):
             kind = list(RULES)[int(m.lastgroup[1:])]
+            stamp = segment.get("wordTimes", {}).get(m.start())
             hits.append({
-                "segmentIndex": i, "timestampSec": segment["startSec"], "endSec": segment["endSec"],
+                "wordTimed": stamp is not None,
+                "segmentIndex": i, "timestampSec": stamp if stamp is not None else segment["startSec"], "endSec": segment["endSec"],
                 "vaguePhrase": m[0], "issueType": kind, "beginnerTranslation": RULES[kind][1],
             })
     return hits
@@ -136,8 +138,14 @@ def run_strands_analysis(
     title: str, cook_name: str, transcript_text: str, duration_sec: float, frame_urls: list[str],
     language: str = "Hinglish", servings: int = 4, video_url: str = "", audio_url: str = "",
     media_type: str = "video", waveform_peaks: list[float] | None = None,
+    marks: list[dict] | None = None,
 ) -> dict[str, Any]:
     segments = parse_raw_transcript(transcript_text, duration_sec, media_type == "text")
+    for mark in marks or []:
+        if 0 <= mark["line"] < len(segments):
+            segment = segments[mark["line"]]
+            if segment["startSec"] <= mark["time"] < segment["endSec"]:
+                segment.setdefault("wordTimes", {})[mark["offset"]] = mark["time"]
     trace = []
 
     def record(step: str, detail: str, start: float):
@@ -152,9 +160,12 @@ def run_strands_analysis(
     samples = frame_urls if media_type == "video" else []
     linked = align_cues_with_frames(hits, samples, duration_sec)
     record("align_cues_with_frames", f"{len(samples)} sampled frames" if samples else "Transcript only", start)
+    cue_times = {}
+    for hit in linked:
+        cue_times.setdefault(hit["segmentIndex"], hit["timestampSec"])
     stages, cues = [], []
     for i, seg in enumerate(segments):
-        idx = nearest_frame(seg["startSec"], len(samples), duration_sec)
+        idx = nearest_frame(cue_times.get(i, seg["startSec"]), len(samples), duration_sec)
         frame = samples[idx] if samples else (frame_urls[i] if i < len(frame_urls) else "")
         stages.append({
             "id": f"stg-{i+1:02d}", "index": i+1, "transcriptExcerpt": seg["text"],
