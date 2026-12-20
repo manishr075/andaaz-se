@@ -88,3 +88,16 @@ def test_bad_input_rejected_before_job(monkeypatch,uri):
     with pytest.raises(HTTPException) as exc:
         aws.start_transcribe_job(JOB,uri,"auto")
     assert exc.value.status_code == 422
+
+
+def test_port_fallback():
+    import socket
+    with socket.socket() as busy:
+        busy.bind(("127.0.0.1", 0))
+        busy.listen()
+        used = busy.getsockname()[1]
+        assert kitchen.free_port((used, 0)) == 0
+        with pytest.raises(SystemExit, match="in use"):
+            kitchen.free_port((used,))
+    for port in kitchen.PORTS:
+        assert f"http://127.0.0.1:{port}" in kitchen.ORIGINS

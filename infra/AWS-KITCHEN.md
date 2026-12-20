@@ -21,13 +21,13 @@ aws login --profile andaaz
 aws sts get-caller-identity --no-cli-pager
 ```
 
-Check that the account and role are the intended ones. The next block creates a dedicated private S3 bucket, records its name and account under backend/data/aws-kitchen.json, blocks public access and configures CORS for http://127.0.0.1:8000 and http://localhost:8000 only. Repeating setup reuses the saved bucket and restores those settings. Keep that file private and back it up. A second checkout without the file creates another bucket.
+Check that the account and role are the intended ones. The next block creates a dedicated private S3 bucket, records its name and account under backend/data/aws-kitchen.json, blocks public access and configures CORS for 127.0.0.1 and localhost on ports 8000, 8080 and 8088 only. Repeating setup reuses the saved bucket and restores those settings. Keep that file private and back it up. A second checkout without the file creates another bucket.
 
 ```bash
 python3 start.py --setup-aws && python3 start.py --aws
 ```
 
-Open http://127.0.0.1:8000. Enter the temporary kitchen key printed on this startup. The key is regenerated on restart. Keep it, AWS account details and signed links out of screenshots. The first run builds the interface if missing. After a source update run `(cd frontend && npm ci && npm run build)` before restarting.
+Open the laptop link printed by the server. If port 8000 is busy it tries 8080 and 8088 automatically. Enter the temporary kitchen key printed on this startup. The key is regenerated on restart. Keep it, AWS account details and signed links out of screenshots. The first run builds the interface if missing. After a source update run `(cd frontend && npm ci && npm run build)` before restarting.
 
 ## Verify real calls
 
