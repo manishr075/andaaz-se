@@ -5,17 +5,41 @@ import { api, describe, formatTime, request, upload } from '../lib/api';
 import { inspectMedia, parseCaptions, readPhoto, type ClipInfo } from '../lib/videoFrames';
 import { formats } from './HomeView';
 
+export type RecipeDraft = {title:string; cook:string; servings:string; transcript:string};
+const example:RecipeDraft = {
+  title:'Gajar ka Halwa', cook:'Dadi', servings:'4',
+  transcript:[
+    'Add thoda sa ghee to the pan.',
+    'Stir in 500 g grated carrots.',
+    'Pour in 250 ml milk and cook until thick.',
+    'Add 60 g sugar and 1 tbsp chopped almonds.',
+  ].join('\n'),
+};
+
 interface Props {
+  sample:boolean;
+  draft?:RecipeDraft;
+  onDraft:(draft:RecipeDraft)=>void;
   initialMode: MediaType;
   status: Status;
   onCreated: (s: Recipe) => void;
   go: Navigate;
 }
 
-export function CreateView({initialMode, status, onCreated, go}: Props) {
+export function CreateView({initialMode, status, onCreated, go, sample, draft, onDraft}: Props) {
   const [mode, setMode] = useState(initialMode);
   const [language, setLanguage] = useState('auto');
-  const [transcript, setTranscript] = useState('');
+  const [fields,setFields] = useState(draft ?? (sample ? example : {title:'',cook:'',servings:'4',transcript:''}));
+  const {transcript}=fields;
+  const [resume,setResume]=useState(Boolean(draft));
+  const browser=status.mode==='browser';
+  function change(patch:Partial<RecipeDraft>){
+    setResume(false);
+    const next={...fields,...patch};
+    setFields(next);
+    onDraft(next);
+  }
+  function setTranscript(transcript:string){change({transcript});}
   const [clip, setClip] = useState<(ClipInfo & {file: File; url: string})>();
   const [photo, setPhoto] = useState('');
   const [progress, setProgress] = useState('');
@@ -32,6 +56,14 @@ export function CreateView({initialMode, status, onCreated, go}: Props) {
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => () => { if (clip) URL.revokeObjectURL(clip.url); }, [clip]);
 
+  function clearDraft(){
+    if(!confirm('Clear the text, photos and recording in this draft?')) return;
+    reset();
+    setResume(false);
+    const empty={title:'',cook:'',servings:'4',transcript:''};
+    setFields(empty);
+    onDraft(empty);
+  }
   function reset() {
     speech.current = null; setClip(undefined); setPhoto(''); setError(''); setJob(''); uploadUrl.current = '';
   }
@@ -42,6 +74,7 @@ export function CreateView({initialMode, status, onCreated, go}: Props) {
   }
   function pickFile(file?: File) {
     if (!file || progress) return;
+    if (browser && file.size>30*1024*1024) {setError('Choose a sample up to 30 MB.');return;}
     reset();
     void run('Reading your recording…', async () => {
       const data = await inspectMedia(file, video);
@@ -108,7 +141,7 @@ export function CreateView({initialMode, status, onCreated, go}: Props) {
       if (!writing && !clip) throw new Error('Add a recording first, or choose Written steps.');
       if (!transcript.trim() || transcript.length > 12000) throw new Error('Enter between 1 and 12,000 characters of instructions.');
       const uri = await persist();
-      setProgress('Strands Agents SDK is matching steps and frames…');
+      setProgress(browser?'Saving in this browser…':'Strands Agents SDK is matching steps and frames…');
       const saved = await api<Recipe>('sessions/analyze', {
         marks: speech.current?.timestampedText === transcript ? speech.current.marks : [],
         title, cookName:data.get('cook'), servings:Number(data.get('servings')),
@@ -123,7 +156,7 @@ export function CreateView({initialMode, status, onCreated, go}: Props) {
     <fieldset className="folio entry" disabled={!!progress}>
       <div className="leftpage">
         <button className="back" type="button" onClick={() => go('home')}><ArrowLeft/> Cookbook</button>
-        <h1>New recipe</h1>
+        <h1>{sample?'Sample recipe':'New recipe'}</h1>
         <div className="tabs">
           {(Object.keys(formats) as MediaType[]).map(k => {
             const {label,icon:Icon} = formats[k];
@@ -138,7 +171,7 @@ export function CreateView({initialMode, status, onCreated, go}: Props) {
           {!clip ? <label className="drop" onDragOver={e => e.preventDefault()}
             onDrop={e => { e.preventDefault(); pickFile(e.dataTransfer.files[0]); }}>
             <UploadCloud/><strong>Choose {video?'a cooking video':'a voice note'}</strong>
-            <span>{video?'MP4, MOV, M4V or WebM':'MP3, WAV, M4A, OGG, OPUS, AAC or WebM'} · Up to 80 MB / 1 hour</span>
+            <span>{video?'MP4, MOV, M4V or WebM':'MP3, WAV, M4A, OGG, OPUS, AAC or WebM'} · Up to {browser?30:80} MB / 1 hour</span>
             <input type="file" className="sr-only" accept={video?'video/*':'audio/*,.opus,.ogg,.m4a'} onChange={e => {
               pickFile(e.target.files?.[0]); e.target.value='';
             }}/>
@@ -154,15 +187,20 @@ export function CreateView({initialMode, status, onCreated, go}: Props) {
           </div>}
           {status.s3Enabled && <small>Saving or transcribing sends this recording to your configured S3 bucket.</small>}
         </div>}
-        <div className="hand">From our kitchen, with love</div>
+        <div className="hand">{sample?'“Use the big spoon, twice.”':'From our kitchen, with love'}</div>
+        {sample && <p className="sample-hint">Save this example, then choose Add answer on step 1. For this batch, Dadi used 2 tbsp of ghee.</p>}
       </div>
       <div className="rightpage">
           <h2>{writing?'In your words':'In their words'}</h2>
+          {resume && fields.transcript && <div className="row wrap">
+            <small>Text draft restored.{!writing && !clip?' Choose your clip again.':''}</small>
+            <button type="button" className="bare" onClick={clearDraft}>Clear draft</button>
+          </div>}
           <div className="fields">
-            <label>Dish name<input name="title" placeholder="Gajar ka halwa" required maxLength={120}/></label>
-            <label>Servings<input name="servings" defaultValue="4" type="number" required min="1" max="30"/></label>
+            <label>Dish name<input name="title" value={fields.title} onChange={e=>change({title:e.target.value})} placeholder="Gajar ka halwa" required maxLength={120}/></label>
+            <label>Servings<input name="servings" value={fields.servings} onChange={e=>change({servings:e.target.value})} type="number" required min="1" max="30"/></label>
           </div>
-          <label>Who shared it? (optional)<input name="cook" placeholder="Name or nickname" maxLength={80}/></label>
+          <label>Who shared it? (optional)<input name="cook" value={fields.cook} onChange={e=>change({cook:e.target.value})} placeholder="Name or nickname" maxLength={80}/></label>
           <div className="stack compact">
             <div className="row wrap">
               <label htmlFor="lines">{writing?'Instructions':'Spoken steps'}</label>
@@ -184,13 +222,14 @@ export function CreateView({initialMode, status, onCreated, go}: Props) {
               <small>{status.localSpeech ? 'Up to 10 minutes. Check the words and times before saving.' : 'AWS usage may incur charges. Review before saving.'}</small>
             </div>}
             <small>{writing?'Write one instruction per line.':'Enter one step per line. Add [mm:ss] to sync with the recording. Untimed lines are spaced automatically.'}
-              {!writing && !status.transcribeAvailable && !status.localSpeech && ' For local transcription, restart with python3 start.py --speech.'}</small>
+              {!writing && !browser && !status.transcribeAvailable && !status.localSpeech && ' For local transcription, restart with python3 start.py --speech.'}</small>
             <textarea id="lines" rows={4} placeholder={writing?'One step per line':'[00:00] First instruction\n[00:08] Next instruction'}
               required maxLength={12000} value={transcript} onChange={e => setTranscript(e.target.value)}/>
             {speech.current && status.transcribeAvailable && <small>✓ Amazon S3 upload · Amazon Transcribe completed</small>}
             {speech.current && transcript!==speech.current.timestampedText && <small>After edits, frame suggestions use the line timestamps. Keep them beside the spoken steps.</small>}
             <small>{lines} {lines===1?'line':'lines'} · {transcript.length.toLocaleString()} / 12,000 characters</small>
           </div>
+      {browser && <small className="storage-note">Saved only in this browser. Clearing site data removes your recipes.</small>}
       {progress && <p role="status">{progress}</p>}
       {error && <p role="alert">{error}</p>}
       <button disabled={!!progress} className="primary wide">Save recipe <ArrowRight/></button>

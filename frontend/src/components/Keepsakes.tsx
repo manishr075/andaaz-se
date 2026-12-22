@@ -73,7 +73,7 @@ export function Keepsakes({recipe:r,status,update}:{recipe:Recipe;status:Status;
  </div>)}
  <button type="button" disabled={busy} onClick={record}>{recording?'Stop recording':clip?'Voice ready · Record again':'Record voice note'}</button>
  <label>QR destination<input name="link" type="url" defaultValue={r.link} placeholder="https://…"/></label>
- <small>Use a link your family can open. Audio and video up to 80 MB each. Save only with permission.</small>
+ <small>Use a link your family can open. Audio and video up to {status.mode==='browser'?30:80} MB each. Save only with permission.</small>
  {error&&<p role="alert">{error}</p>}
  <button className="primary" disabled={busy||recording}>{busy?'Saving…':'Save attachments'}</button>
  </form></dialog></div>

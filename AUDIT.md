@@ -17,7 +17,14 @@ The audit below describes the original uploaded version. See README.md for chang
 | Original cloud template offered unrestricted shared editing. DELETE was missing from cross-origin methods. | Require a kitchen key for the supplied Lambda stack, use the supplied origin and include DELETE. Stage only API source for SAM. LAN startup enables the same key check. |
 | The README and app mixed the current product with old samples, live-mic instructions, placeholder links and cloud price claims. | Replace those instructions, move pitch material to a separate folder and supply one launcher with a prebuilt interface. |
 
-## Verification
+## Post-event verification
+
+- Python 3.12 passed 52 tests. Five frontend tests cover ambiguous measurements, Hindi quantities, mixed fractions, cue types, timestamp interpolation and clip bounds.
+- Both Vite targets built. Chromium exercised the editable example, confirmed amounts, serving changes, saved cards, text drafts and the help note. Static and offline builds were checked at 1366 × 768 and 390 × 844. These are emulated viewports.
+- A five-second WebM fixture and WebVTT captions exercised the six sampled frames, nearby selection, reload and playback at 3.1 seconds. The standalone build made no HTTP requests during that check.
+- The AWS preflight and rollback tests use local test doubles. No live AWS stack, account permissions or completed Transcribe job were verified in this pass.
+
+## Earlier verification
 
 - **28 backend tests passed** with Python 3.12. These cover the original six cases and regressions for timestamps, amounts, Hindi cues, review, revision conflicts, failed cloud writes, concurrent local saves, image deduplication, authentication, media ranges and cleanup. Cloud tests use local doubles.
 - **Frontend build passed** with TypeScript and Vite. No external fonts are required.

@@ -1,9 +1,17 @@
 # Andaaz Se | A winter recipe in the cook’s own words
 
-Someone making gajar ka halwa for the first time may hear “thoda sa ghee” and miss the spoon that explains it. Andaaz Se keeps the family recording, a useful still and the cook’s confirmed answer together on a recipe page.
+When Dadi says “thoda sa ghee”, a first-time cook may miss the spoon she held up. A transcript preserves her words. It still leaves one question. How much did she actually use?
 
-The React interface uploads the clip to private Amazon S3 using a signed URL. Amazon Transcribe produces timed speech. FastAPI runs Strands Agents SDK tools to identify ambiguous phrases, align them to the recording and scale confirmed quantities. The browser offers nearby stills. A person chooses the frame and verifies the amount. Edited transcripts use step timing. The app never infers spoon volume from pixels.
+Andaaz Se lets a family bring a cooking video, voice note or written instructions into a digital cookbook. A recipe can keep the original line, a nearby still and the cook’s answer together. In the halwa example, the cook confirms two tablespoons for four people. The ingredients scale to four tablespoons for eight, while the original line stays unchanged. Unanswered questions remain visible.
 
-The cookbook turns pages between Home, Recipes and Upload. Each recipe can keep photos, a memory and a QR link. The original instructions remain available as the batch size changes.
+## What runs where
 
-AI assistance included OpenAI ChatGPT/Codex for implementation, debugging, testing and documentation. The project builds on the Andaaz Se idea suggested in the Winter Hacks brief. Dependency and font credits are in the repository.
+The browser edition stores recipes on the device. Its rules handle typed steps and imported captions. The Python edition uses Strands Agents SDK tools for phrase matching, matching timestamps to frames and scaling known measurements. These tools use explicit rules. They do not infer quantities from a frame.
+
+The AWS integration uses Boto3 to sign private Amazon S3 uploads and start Amazon Transcribe jobs. Word timestamps help locate gestures in the original recording. Only a person can confirm the amount. The SAM template describes an optional deployment with Lambda, API Gateway, DynamoDB and Amplify Hosting.
+
+Private S3 setup and deployment package upload succeeded during development. The hosted stack rolled back after permission errors. Live end-to-end transcription and hosting remain unverified.
+
+## Credits and scope
+
+The Winter Hacks brief suggested the Andaaz Se scenario. ChatGPT and Codex assisted with implementation, testing, troubleshooting, documentation and demo editing. ElevenLabs supplied the narration. The portable browser build and guided example are post-event improvements. See the repository README for dependency and font credits.

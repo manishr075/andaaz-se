@@ -1,7 +1,11 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-export default defineConfig({
+export default defineConfig(({mode})=>({
+  build: mode==='pages' ? {
+    modulePreload:false,
+    rollupOptions:{output:{inlineDynamicImports:true}},
+  } : {},
   plugins: [react()],
   preview: { proxy: { "/api": "http://127.0.0.1:8000" } },
   server: {
@@ -14,5 +18,5 @@ export default defineConfig({
       },
     },
   },
-});
+}));
 

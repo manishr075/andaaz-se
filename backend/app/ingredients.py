@@ -9,6 +9,7 @@ PANTRY = {
     "Milk": "milk|doodh|dudh|दूध",
     "Carrots": "carrots?|gajar|गाजर",
     "Sugar": "sugar|cheeni|chini|चीनी|शक्कर",
+    "Almonds": "almonds?|badam|badaam|बादाम",
     "Khoya": "khoya|mawa|खोया|मावा",
     "Cardamom": "cardamom|elaichi|इलायची",
     "Tea leaves": r"chai\s+patti|tea\s+leaves|चाय\s*पत्ती",
@@ -51,13 +52,15 @@ UNITS = {
 }
 UNIT = "|".join(UNITS.values())
 AMOUNT = re.compile(
-    rf"(?<![\d.,/–\-])(?P<n>(?:\d+\s+)?\d+/\d+|\d+(?:\.\d+)?|[½¼¾])\s*(?P<u>{UNIT})(?!{BOUND})", re.I
+    rf"(?<![\d.,/–\-])(?P<n>\d+\s*[½¼¾]|(?:\d+\s+)?\d+/\d+|\d+(?:\.\d+)?|[½¼¾])\s*(?P<u>{UNIT})(?!{BOUND})", re.I
 )
 
 
 def read_amount(match: re.Match) -> tuple[float, str] | None:
     n = match["n"]
-    n = {"½": "1/2", "¼": "1/4", "¾": "3/4"}.get(n, n)
+    glyphs = {"½": "1/2", "¼": "1/4", "¾": "3/4"}
+    if n[-1] in glyphs:
+        n = n[:-1] + " " + glyphs[n[-1]]
     if len(n) > 25:
         return None
     try:
@@ -70,6 +73,13 @@ def read_amount(match: re.Match) -> tuple[float, str] | None:
     return amount, unit
 
 
+def quantity_prefix(gap: str) -> bool:
+    words = gap.lower().split()
+    if words and words[0] == "of":
+        words.pop(0)
+    return not words or bool(re.fullmatch(r"(?:finely )?(?:grated|chopped|diced|sliced|crushed)", " ".join(words)))
+
+
 def extract_ingredients(lines: list[str]) -> list[dict]:
     found: dict[str, set] = {}
     names = list(PANTRY)
@@ -80,12 +90,13 @@ def extract_ingredients(lines: list[str]) -> list[dict]:
             name = names[int(m.lastgroup[1:])]
             values = found.setdefault(name, set())
             for a in amounts:
-                before = a.end() <= m.start() and line[a.end():m.start()].strip().lower() in ("", "of")
+                before = a.end() <= m.start() and quantity_prefix(line[a.end():m.start()])
                 after = m.end() <= a.start() and not line[m.end():a.start()].strip(" \t:-=")
-                if after and i + 1 < len(mentions) and line[a.end():mentions[i + 1].start()].strip().lower() in ("", "of"):
+                if (after and i + 1 < len(mentions) and a.end() <= mentions[i + 1].start()
+                        and quantity_prefix(line[a.end():mentions[i + 1].start()])):
                     continue
                 # A range or an incomplete decimal needs a person's decision.
-                if not (before or after) or re.search(r"\d\s*(?:-|–|to|/|\.)\s*$", line[:a.start()]):
+                if not (before or after) or re.search(r"\d\s*(?:-|–|—|to|or|/|\.)\s*$", line[:a.start()], re.I):
                     continue
                 pair = read_amount(a)
                 if pair:

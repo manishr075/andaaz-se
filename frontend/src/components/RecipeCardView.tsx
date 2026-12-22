@@ -5,7 +5,7 @@ import { ArrowLeft, Copy, Download, Printer } from 'lucide-react';
 import type { Navigate, Recipe, Status, Update, Summary } from '../types';
 import { download, formatTime, quantity, scale } from '../lib/api';
 
-export function RecipeCardView({recipe:r, servings, go, status, update, library}:{recipe:Recipe;status:Status;update:Update;library:Summary[]; servings:number; go:Navigate}) {
+export function RecipeCardView({recipe:r, servings, go, status, update, library, review}:{review:(step:number)=>void;recipe:Recipe;status:Status;update:Update;library:Summary[]; servings:number; go:Navigate}) {
   const [notice,setNotice] = useState('');
   const pos=library.findIndex(item=>item.id===r.id);
   function turn(n:number){go('card/'+library[(pos+n+library.length)%library.length].id)}
@@ -71,6 +71,9 @@ export function RecipeCardView({recipe:r, servings, go, status, update, library}
             {s.frameUrl && <img src={s.frameUrl} alt={'Reference for step '+s.index}/>}
             <p>{s.transcriptExcerpt}</p>
             {s.notes.map((n,i)=><p key={i} className={n.confirmed?'checked':'check'}>{n.text}</p>)}
+            {s.notes.some(n=>!n.confirmed) && <button className="no-print review-step" onClick={()=>review(s.index-1)}>
+              Review step {s.index}
+            </button>}
           </div>)}
         </section>
     </article>
