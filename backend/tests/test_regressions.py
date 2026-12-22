@@ -35,6 +35,7 @@ def test_no_invented_measures_steps_or_waveforms():
 
 
 @pytest.mark.parametrize("line,amount,unit", [
+    ("1½ cups milk", 1.5, "cup"), ("1 / 0 cup water", None, ""),
     ("1/2 tsp salt", 0.5, "tsp"), ("Add 1 1/2 cups of milk", 1.5, "cup"),
     ("gajar 1 kg", 1, "kg"), ("२ चम्मच घी", 2, "spoon"), ("a little sugar", None, ""),
     ("Add 2-3 tsp salt", None, ""), ("Add 1 tsp salt, then 2 tsp salt", None, ""),
@@ -181,3 +182,15 @@ def test_extra_recording_cleanup():
     assert client.get(uri).is_success
     assert client.delete(path).is_success
     assert client.get(uri).status_code==404
+
+
+def test_measures_follow_the_correct_prepared_ingredient():
+    rows = extract_ingredients(["Add ghee 500 g grated carrots and 2 tbsp of chopped almonds."])
+    assert [r["baseGramsOrMl"] for r in rows] == [None, 500, 2]
+    assert extract_ingredients(["1 or 2 cups milk"])[0]["baseGramsOrMl"] is None
+
+
+def test_browser_vocabulary_matches_the_python_tools():
+    import json
+    from export_rules import TARGET, vocabulary
+    assert json.loads(TARGET.read_text(encoding="utf-8")) == json.loads(json.dumps(vocabulary()))

@@ -5,7 +5,7 @@ import { BookOpen, CircleHelp, House, Plus, X } from 'lucide-react';
 import type { MediaType, Navigate, Recipe, Status, Summary, Update } from './types';
 import { api, describe, RequestError, setKey } from './lib/api';
 import { HomeView } from './components/HomeView';
-import { CreateView } from './components/CreateView';
+import { CreateView, type RecipeDraft } from './components/CreateView';
 import { WorkspaceView } from './components/WorkspaceView';
 import { RecipeCardView } from './components/RecipeCardView';
 
@@ -29,6 +29,8 @@ export default function App() {
   const [refresh, setRefresh] = useState(0);
   const [servings, setServings] = useState(4);
   const [busy, setBusy] = useState(false);
+  const drafts=useRef(new Map<string,RecipeDraft>());
+  const draftId=id==='sample'?'sample':'own';
   const [step, setStep] = useState(0);
   const isRecipe = page === 'cook' || page === 'card';
 
@@ -86,7 +88,8 @@ export default function App() {
 
   useEffect(() => {
     if (!isRecipe) { setRecipe(undefined); return; }
-    if (!status || recipe?.id === id || !id) return;
+    if (!id) { go('recipes',true); return; }
+    if (!status || recipe?.id === id) return;
     let cancelled = false;
     api<Recipe>('sessions/' + encodeURIComponent(id)).then(s => {
       if (!cancelled) open(s);
@@ -120,14 +123,14 @@ export default function App() {
     } catch (e) { fail(e); } finally { setBusy(false); }
   }
 
-  const badge = !status ? 'Connecting' : status.mode === 'local-strands' ? 'Local kitchen'
+  const badge = !status ? 'Connecting' : status.mode === 'browser' ? 'Browser edition' : status.mode === 'local-strands' ? 'Local kitchen'
     : status.mode === 'localstack' ? 'LocalStack' : 'AWS configured';
 
   if (locked) return <main className="narrow"><form className="panel stack" onSubmit={e => {
     e.preventDefault();
     setKey(String(new FormData(e.currentTarget).get('key') || '').trim());
     setError(''); setRefresh(n => n+1);
-  }}><img className="logo" src="/pot.svg" alt="" /><h1>Open your kitchen</h1>
+  }}><img className="logo" src={import.meta.env.BASE_URL+'pot.svg'} alt="" /><h1>Open your kitchen</h1>
     <label>Kitchen access key<input name="key" type="password" required autoComplete="current-password" /></label>
     <p>This shared kitchen needs the key set by its owner.</p>
     {error && <p role="alert">{error}</p>}<button className="primary">Unlock</button></form></main>;
@@ -146,10 +149,12 @@ export default function App() {
       {error && <div role="alert" className="row wrap">{error} <button onClick={() => location.reload()}>Reload</button>
         <button className="bare" aria-label="Dismiss" onClick={() => setError('')}><X/></button></div>}
       {!status ? !error && <p role="status">Opening your kitchen…</p>
-      : page === 'new' ? <CreateView key={id} initialMode={(['audio','text'].includes(id) ? id : 'video') as MediaType}
-        status={status} onCreated={s => { remember(s); go('cook/'+s.id, true); open(s); }} go={go} />
+      : page === 'new' ? <CreateView key={id} sample={id==='sample'} draft={drafts.current.get(draftId)}
+        onDraft={draft=>drafts.current.set(draftId,draft)}
+        initialMode={(id==='sample'?'text':['audio','text'].includes(id) ? id : 'video') as MediaType}
+        status={status} onCreated={s => { drafts.current.delete(draftId); remember(s); go('cook/'+s.id, true); open(s); }} go={go} />
       : isRecipe ? recipe && recipe.id === id ? page === 'card'
-          ? <RecipeCardView key={id} status={status} update={update} library={library} recipe={recipe} servings={servings} go={go} />
+          ? <RecipeCardView key={id} review={n=>{setStep(n);go('cook/'+id);}} status={status} update={update} library={library} recipe={recipe} servings={servings} go={go} />
           : <WorkspaceView recipe={recipe} servings={servings} onServings={setServings} update={update}
               status={status} busy={busy} go={go} step={step} onStep={setStep} onDelete={() => remove(summaryOf(recipe))}/>
         : !error && <p role="status">Opening recipe…</p>

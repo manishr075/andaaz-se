@@ -18,7 +18,11 @@ interface Props {
 
 export function HomeView({showHero, library, go, remove, busy}: Props) {
   const [search, setSearch] = useState('');
-  const filtered = library.filter(s => (s.title + ' ' + s.cookName).toLowerCase().includes(search.toLowerCase().trim()));
+  const [pending,setPending] = useState(false);
+  const pendingCount = library.filter(s=>s.openCues>0).length;
+  const query = search.trim().toLowerCase();
+  const filtered = library.filter(s => (!pending || s.openCues>0)
+    && (s.title+' '+s.cookName).toLowerCase().includes(query));
   const [offset,setOffset] = useState(0);
   const last = Math.max(0,Math.ceil(filtered.length/4)-1);
   const page = Math.min(offset,last);
@@ -34,10 +38,16 @@ export function HomeView({showHero, library, go, remove, busy}: Props) {
       <h2>Contents</h2>
       {!!library.length && <label className="search"><Search/><input type="search" value={search}
         onChange={e=>{setSearch(e.target.value);setOffset(0);}} placeholder="Search by dish or cook" aria-label="Search by dish or cook"/></label>}
+      {!!library.length && (pendingCount>0 || pending) &&
+        <label className="pending-filter">
+          <input type="checkbox" checked={pending} onChange={e=>{setPending(e.target.checked);setOffset(0);}}/>
+          Still to ask the cook ({pendingCount})
+        </label>}
       {!library.length ? <><div className="hand">A little of this, a pinch of that…</div>
         <p>Keep your first family recipe here. Start with a recording or write down the steps.</p>
-        <button onClick={()=>go('new/text')}><FilePenLine/>Write a recipe</button></>
-        : !filtered.length ? <p>No matches. Try a dish or cook’s name.</p>
+        <button onClick={()=>go('new/text')}><FilePenLine/>Write a recipe</button>
+        <button onClick={()=>go('new/sample')}>Try Dadi’s halwa <ArrowRight/></button></>
+        : !filtered.length ? <p>No matches. Try another name or clear the filter.</p>
         : visible.map((s,i)=><div className="index-line" key={s.id}>
           <button className="index-name" onClick={()=>go('card/'+s.id)}>
             {s.thumbnail ? <img src={s.thumbnail} alt=""/> : <span>{String(page*4+i+1).padStart(2,'0')}</span>}
@@ -49,15 +59,21 @@ export function HomeView({showHero, library, go, remove, busy}: Props) {
         <small>{page+1} / {last+1}</small><button disabled={page===last} onClick={()=>setOffset(page+1)}>Next</button></div>}
     </div>
   </section>;
+  const sample = !library.length && <aside className="sampler">
+    <div className="hand">How much is “thoda sa”?</div>
+    <button onClick={()=>go('new/sample')}>Try Dadi’s halwa <ArrowRight/></button>
+  </aside>;
   return <>
     <section className="folio opening">
       <div className="leftpage">
         <div className="rune">✧　 Family cookbook　 ✧</div>
         <h1>Andaaz Se</h1>
         <div className="halwa" role="img" aria-label="Gajar ka halwa"/>
+        {sample}
         <button onClick={()=>go('recipes')}><BookOpen/>Contents · {library.length}</button>
       </div>
       <div className="rightpage">
+        {sample}
         <h2>Add a recipe</h2>
         <button onClick={()=>go('new/video')}><Video/>Upload video</button>
         <button onClick={()=>go('new/audio')}><AudioLines/>Upload audio</button>

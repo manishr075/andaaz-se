@@ -58,7 +58,7 @@ export interface Recipe extends Omit<Summary, 'stepCount' | 'openCues' | 'thumbn
   reviewQuestion: string;
 }
 export interface Status {
-  mode: 'aws-live' | 'local-strands' | 'localstack';
+  mode: 'browser' | 'aws-live' | 'local-strands' | 'localstack';
   accessRequired: boolean;
   storage: string;
   s3Enabled: boolean;

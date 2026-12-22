@@ -32,6 +32,20 @@ From the repository root, this builds and tests without deploying.
 (cd backend && uv run --frozen --python 3.12 --with awscrt==0.38.0 python publish.py)
 ```
 
+### Check a deployment before rebuilding
+
+Select an authorized, non-root profile in the same account. Set `AWS_PROFILE` to its name. The following command makes read-only AWS calls. It skips tests, packaging, key generation and uploads.
+
+```bash
+(cd backend && uv run --frozen --python 3.12 --with awscrt==0.38.0 python publish.py --check-aws)
+```
+
+This checks identity, bucket public access protection, the current stack state and template validation. It cannot predict every IAM permission needed by individual resources. If a stack rolls back, look for the logical resource and denied action in the terminal. For example, a denied `amplify:CreateApp` concerns the website, while `dynamodb:DescribeTable` concerns the recipe table. Have the account administrator review those permissions on the deployment identity. Never use a root session or widen the runtime role to fix deployment access.
+
+A failed creation in `ROLLBACK_COMPLETE` blocks a retry. Inspect events and retained resources first. The publisher never deletes a stack. If the account owner chooses to remove the failed stack, wait for deletion to finish and repeat the read-only check. The kitchen bucket is separate.
+
+### Publish
+
 To deploy, select the authorized deployment profile and append --publish. This creates or updates a billable Mumbai stack named andaaz-demo- plus the last ten characters of the original bucket. It creates an Amplify website and branch, HTTP API, Lambda and execution role, new private media bucket and DynamoDB table. It does not migrate existing recipes. Uploaded media and transcript files in the **new** bucket expire after seven days. Notes and frames in DynamoDB remain. Every publish uploads a fresh Lambda package to the original bucket.
 
 ```bash

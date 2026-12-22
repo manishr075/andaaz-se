@@ -29,6 +29,7 @@ export function prepareTurn(from: string, to: string) {
       side.className = name + (right?' east':' west');
       const w = prior ? oldWidth : width, h = prior ? oldHeight : height;
       Object.assign(copy.style,{width:w+'px',height:h+'px',transform:'scale('+width/w+','+(mobile?1:height/h)+')'});
+      copy.querySelectorAll('[name]').forEach(el=>el.removeAttribute('name'));
       copy.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'));
       copy.querySelectorAll('video,audio').forEach(el=>el.removeAttribute('src'));
       side.append(copy);

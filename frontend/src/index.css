@@ -291,7 +291,7 @@ button.primary:hover,.nav button.add:hover{background:#963924}
 button,.panel,.tile,.tabs{border-radius:5px}
 input:not(.sr-only),textarea,select{background:#21110a;border-color:#845c39}
 main.shell{padding-top:14px}
-.folio{display:grid;grid-template-columns:1fr 1fr;min-height:min(60vw,774px);background:url(/pages.png) center/100% 100%;--ink:#341a0d;--muted:#713216;--edge:#a97843;color:var(--ink);overflow-wrap:anywhere;font-size:20px}
+.folio{display:grid;grid-template-columns:1fr 1fr;min-height:min(60vw,774px);background:url(/pages.webp) center/100% 100%;--ink:#341a0d;--muted:#713216;--edge:#a97843;color:var(--ink);overflow-wrap:anywhere;font-size:20px}
 .leftpage,.rightpage{display:flex;flex-direction:column;gap:16px;padding:18% 10% 28% 21%;align-items:stretch}
 .rightpage{padding:18% 21% 28% 10%}
 .folio h1,.folio h2{font:clamp(25px,2.5vw,36px)/1.3 Quill;color:#6b2014;letter-spacing:0}
@@ -300,7 +300,7 @@ main.shell{padding-top:14px}
 .opening>div{justify-content:center;align-items:center}
 .opening .rightpage{align-items:stretch;text-align:center}
 .rune{font-variant:small-caps;letter-spacing:2px;color:#763214}
-.halwa{background:url(/dishes.png) left center/300% 100%;width:73%;aspect-ratio:1;mix-blend-mode:multiply;mask-image:radial-gradient(ellipse,black 56%,transparent 74%)}
+.halwa{background:url(/dishes.webp) left center/300% 100%;width:73%;aspect-ratio:1;mix-blend-mode:multiply;mask-image:radial-gradient(ellipse,black 56%,transparent 74%)}
 .folio button{background:#f6c87550;border:1px solid #86542894;border-radius:3px;color:#611c0c;font-size:18px;padding:10px}
 .folio button:hover{background:#ffe7b2}
 .folio .paperStep{padding:8px 0}
@@ -316,7 +316,7 @@ main.shell{padding-top:14px}
 dialog::backdrop{background:#130900bc}
 @media(prefers-reduced-motion:no-preference){.folio{animation:openpage .45s ease-out;transform-origin:left}}
 @keyframes openpage{from{transform:perspective(1600px) rotateY(-14deg);opacity:.4}}
-@media screen and (max-width:850px){.folio{display:block;background:none;font-size:18px}.leftpage,.rightpage{background:url(/pages.png) left center/200% 100%;padding:22% 12% 30% 20%;min-height:490px}.rightpage{background-position:right center;padding:20% 20% 30% 11%}.folio button{font-size:16px}.halwa{width:80%}.top .brand{font-size:24px}.opening .rightpage{min-height:410px}}
+@media screen and (max-width:850px){.folio{display:block;background:none;font-size:18px}.leftpage,.rightpage{background:url(/pages.webp) left center/200% 100%;padding:22% 12% 30% 20%;min-height:490px}.rightpage{background-position:right center;padding:20% 20% 30% 11%}.folio button{font-size:16px}.halwa{width:80%}.top .brand{font-size:24px}.opening .rightpage{min-height:410px}}
 @media print{.folio{display:block;background:white}.leftpage,.rightpage{padding:5px;display:block}.folio .no-print{display:none!important}.folio h2{margin:14px 0}.folio{animation:none}}
 .folio .paperStep .checked{color:#364319}
 .folio .paperStep .check{color:#752316}
@@ -508,3 +508,33 @@ dialog::backdrop{background:#130900bc}
   main.shell:has(.opening,.contents,.entry){width:min(100%,580px)}
   .contents .rightpage {padding-top:28%;padding-bottom:36%}
 }
+
+.opening .sampler {
+  display:grid;
+  justify-items:center;
+  gap:13px;
+  padding:0 0 26px;
+  margin-bottom:6px;
+  border-bottom:1px solid #9c643e80;
+}
+.opening .sampler .hand {font-size:clamp(25px,2.3vw,33px);transform:rotate(-2deg)}
+.opening .sampler button {background:#76291a;color:#ffedc9;border-color:#501405;padding-inline:20px}
+.opening .sampler button:hover {background:#54190d}
+.entry .sample-hint,.entry .storage-note {font-size:16px;line-height:1.22;color:#582815}
+.folio :focus-visible,.note :focus-visible {outline:3px solid #81220f;outline-offset:3px}
+
+.opening .leftpage .sampler {display:none}
+@media (max-width:850px) {
+  .opening .rightpage .sampler {display:none}
+  .opening .leftpage .sampler {display:grid;margin:0;padding:0;border:none}
+  .opening .leftpage:has(.sampler) {gap:9px}
+  .opening .leftpage:has(.sampler) .halwa {width:min(65%,180px)}
+  .opening .leftpage:has(.sampler) .sampler .hand {font-size:22px}
+  .opening .leftpage:has(.sampler) .sampler button {padding-inline:12px}
+  .opening .leftpage:has(.sampler)>button {min-height:36px;padding:4px 12px}
+  :is(input,select,button,textarea) {scroll-margin-bottom:86px}
+}
+
+.pending-filter {display:flex;flex-direction:row;align-items:center;gap:9px;color:#60270f;font-size:17px;cursor:pointer}
+.pending-filter input[type=checkbox] {width:18px;height:18px;min-height:0;margin:0;accent-color:#752819;color-scheme:light}
+.folio .review-step {padding:4px 12px;min-height:34px;font-size:16px}

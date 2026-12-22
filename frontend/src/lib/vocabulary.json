@@ -1,0 +1,65 @@
+{
+  "ingredients": {
+    "Ghee": "ghee|घी",
+    "Milk": "milk|doodh|dudh|दूध",
+    "Carrots": "carrots?|gajar|गाजर",
+    "Sugar": "sugar|cheeni|chini|चीनी|शक्कर",
+    "Almonds": "almonds?|badam|badaam|बादाम",
+    "Khoya": "khoya|mawa|खोया|मावा",
+    "Cardamom": "cardamom|elaichi|इलायची",
+    "Tea leaves": "chai\\s+patti|tea\\s+leaves|चाय\\s*पत्ती",
+    "Ginger": "ginger|adrak|अदरक",
+    "Cumin": "cumin(?: seeds)?|jeera|जीरा",
+    "Salt": "salt|namak|नमक",
+    "Water": "water|paani|pani|पानी",
+    "Oil": "oil|tel|तेल",
+    "Rice": "rice|chawal|चावल",
+    "Lentils": "lentils?|daal|dal|दाल",
+    "Tomatoes": "tomatoes|tomato|tamatar|टमाटर",
+    "Onions": "onions?|pyaaz|pyaz|प्याज",
+    "Garlic": "garlic|lehsun|lahsun|लहसुन",
+    "Turmeric": "turmeric|haldi|हल्दी",
+    "Flour": "flour|atta|आटा",
+    "Butter": "butter|makhan|मक्खन",
+    "Asafoetida": "asafoetida|hing|हींग",
+    "Paneer": "paneer|पनीर",
+    "Coriander": "coriander|dhaniya|धनिया",
+    "Mustard seeds": "mustard seeds|rai|राई",
+    "Jaggery": "jaggery|gud|gur|गुड़"
+  },
+  "units": {
+    "kg": "kilograms?|kg|kilo|किलो",
+    "g": "grams?|gms?|g|ग्राम",
+    "ml": "millilit(?:re|er)s?|ml|मिली",
+    "l": "lit(?:re|er)s?|l|लीटर",
+    "tbsp": "tablespoons?|tbsps?",
+    "tsp": "teaspoons?|tsps?",
+    "cup": "cups?|कप",
+    "spoon": "spoons?|chamm?ach|चम्मच",
+    "piece": "pieces?|pcs?",
+    "pod": "pods?",
+    "clove": "cloves?"
+  },
+  "cues": {
+    "unmeasured-quantity": [
+      "thod[aie](?:\\s*s[ai])?|zara\\s*sa|halka\\s*sa|a\\s+little|some|dash(?: of)?|splash(?: of)?|bit of|ek\\s*mutthi|mutthi\\s*bhar|handful|chutki(?:\\s*bhar)?|pinch|apne\\s*hisaab\\s*se|andaaz\\s*se|swa+d\\s*anusaar|to taste|eyeball|थो[डड़]़?[ाीे](?:\\s*स[ाी])?|चुटकी(?: भर)?|एक मुट्ठी|स्वादानुसार|अंदा[जज़]+ से",
+      "How much did the cook use? Include the spoon or cup size."
+    ],
+    "visual-doneness": [
+      "rang\\s*bad(?:al|l)\\w*|colou?r changes?|golden|sunehra|laal ho|glossy|chamak|oil separat\\w*|ghee chhod\\w*|ghee chamak\\w*|रंग बदल[ा-ौ]*|सुनहरा|तेल अलग",
+      "What change in colour or texture tells you to continue?"
+    ],
+    "aroma-cue": [
+      "khushboo|khushbu|mehak|aroma|fragrant|smell|kachcha pan|raw smell|खुशबू|महक",
+      "Ask the cook what you should see when the aroma changes."
+    ],
+    "heat-control": [
+      "itna pakao|jab tak|sookh jaay\\w*|gaadha|thick|doob jaay\\w*|simmer|dheemi|tez aanch|medium flame|low heat|aram se|धीमी आंच|धीमी आँच|गाढ़ा",
+      "Which heat setting and signs of doneness should you use?"
+    ],
+    "gesture-missed": [
+      "yahan|aise|itna|dekho|like this|this much|look here|ऐसे|इतना|देखो",
+      "Describe the movement or amount the cook is pointing to."
+    ]
+  }
+}

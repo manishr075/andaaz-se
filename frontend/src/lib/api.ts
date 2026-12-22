@@ -1,6 +1,7 @@
 import type { Ingredient, Status } from '../types';
 
-const base = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
+export const browserOnly = import.meta.env.MODE === 'pages';
+const base = browserOnly ? '' : (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 const keyName = 'andaaz.access';
 export const setKey = (key: string) => key ? sessionStorage.setItem(keyName, key) : sessionStorage.removeItem(keyName);
 
@@ -13,6 +14,7 @@ export function describe(e: unknown) {
 }
 
 export async function request(path: string, init: RequestInit = {}) {
+  if (browserOnly) throw new Error('This feature needs the full kitchen.');
   const headers = new Headers(init.headers);
   const key = sessionStorage.getItem(keyName);
   if (key) headers.set('Authorization', 'Bearer ' + key);
@@ -33,6 +35,10 @@ export async function request(path: string, init: RequestInit = {}) {
 }
 
 export async function api<T>(path: string, data?: unknown, revision?: number, method?: string): Promise<T> {
+  if (browserOnly) {
+    const {browserRequest} = await import('./browserKitchen');
+    return await browserRequest(path, data, revision, method) as T;
+  }
   const headers = new Headers();
   if (revision !== undefined) headers.set('If-Match', String(revision));
   if (data !== undefined) headers.set('Content-Type', 'application/json');
@@ -43,6 +49,15 @@ export async function api<T>(path: string, data?: unknown, revision?: number, me
 }
 
 export async function upload(file: File, status: Status): Promise<string> {
+  if (browserOnly) {
+    if (file.size > 30*1024*1024) throw Error('Use a clip up to 30 MB in the browser edition.');
+    return new Promise((resolve,reject)=>{
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(Error('Could not read this file.'));
+      reader.readAsDataURL(file);
+    });
+  }
   if (status.s3Enabled) {
     const contentType = file.type || 'application/octet-stream';
     const result = await api<{ uploadUrl: string; s3Uri: string }>('sessions/upload-url', {

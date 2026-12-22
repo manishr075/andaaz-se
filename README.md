@@ -1,14 +1,44 @@
 # Andaaz Se
 
-A family cookbook for instructions like “thoda sa”. Upload a video or voice note and add the spoken steps, or start with written instructions. Replay the right moment, keep a photo, ask the cook about an unclear amount and save the answer alongside the original words.
+**“Thoda sa ghee.” How much is a little?**
 
-The antique edition starts with an empty cookbook. The halwa illustration is cover art. You can use the entire local recipe workflow without an AWS account. This edition uses its own server database and does not import recipes from previous browser-only editions.
+A first-time cook making gajar ka halwa might miss the spoon that Dadi held up when she said those words. Andaaz Se keeps the original line, the moment in the recording and the family’s answer on one recipe card. The cook decides what the gesture meant.
 
-![Book-style video entry with local speech enabled](demo-kit/upload.jpg)
+![Dadi’s halwa example in the interactive cookbook](demo-kit/sample.webp)
 
-## A winter recipe for a first-time cook
+## Try it in a minute
 
-When a relative says “thoda sa” while adding ghee to gajar ka halwa, the gesture may matter as much as the words. Keep the spoken line, the frame that shows the spoon and the cook’s answer together. A photo cannot establish the quantity by itself.
+1. Open an empty cookbook and choose **Try Dadi’s halwa**. Review the editable example and choose **Save recipe**.
+2. Choose **Add answer** beside “thoda sa”. Enter **2 tablespoons**, link **Ghee**, and enter **2** and **tbsp** in the amount and unit fields. Choose **Save & confirm**.
+3. Under **Ingredients**, change 4 servings to 8. Ghee changes to 4 tbsp and grated carrots to 1000 g.
+4. Open **Recipe card**. Check that the original words remain. **Review step 3** jumps to the remaining texture question. The **Recipes** filter lists dishes that still need an answer.
+
+## Choose where to cook
+
+| Edition | What runs | Where the recipes live |
+|---|---|---|
+| Browser | TypeScript rules for written steps, media with typed or imported captions, review and scaling | IndexedDB in this browser |
+| Local server | FastAPI and Strands Agents SDK tools, with optional Faster Whisper | The kitchen computer |
+| AWS integration | Private S3 uploads and Amazon Transcribe word times with the Python tools | The kitchen computer by default, or DynamoDB in the optional hosted stack |
+
+The browser edition runs independently of AWS. It shares the Python vocabulary and uses its own implementation of the rules. Automatic transcription needs the server edition. A successful browser demo does not verify cloud access.
+
+### Build a portable copy
+
+Use Node.js 22 or 24. From the repository root run
+
+```sh
+cd frontend
+npm ci
+npm test
+npm run build:offline
+```
+
+Open **dist-pages/Andaaz-Se.html** in a recent desktop browser. This file includes its fonts and artwork. For static hosting, use the contents of **dist-pages** with **index.html** as the entry point. Run `npm run build:pages` if you only need the static website. The standard `npm run build` still produces the API-connected site in **dist**.
+
+A browser draft keeps text as you turn pages in the current tab. Attachments need to be selected again. Save before refreshing. The browser edition accepts clips up to 30 MB and stores them locally. Clearing site data, changing browsers or moving a standalone file may make saved recipes unavailable. Use **Print / PDF** for a written copy and back up recordings separately. Share the empty HTML file, never the contents of your browser profile.
+
+When editing the Python vocabulary, run `cd backend && uv run --frozen python export_rules.py` and commit the updated JSON with your changes. The tests check that both editions share ingredient aliases, units and cue patterns.
 
 ## Three-service AWS demo on CachyOS
 

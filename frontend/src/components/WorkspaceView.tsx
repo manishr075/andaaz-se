@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, ChevronLeft, Clock3, FileText, Pencil, Plus, RotateCcw, Trash2, Volume2, X } from 'lucide-react';
 import type { Cue, Ingredient, Navigate, Recipe, Stage, Status, Update } from '../types';
-import { api, describe, formatTime, quantity, request } from '../lib/api';
+import { browserOnly, api, describe, formatTime, quantity, request } from '../lib/api';
 import { MediaStage } from './MediaStage';
 import { formats } from './HomeView';
 
@@ -53,7 +53,7 @@ function Review({cue,recipe,update,busy}:Editor & {cue:Cue}) {
           </select>
         </label>
         {linked!=='' && <div className="fields" key={linked}>
-          <label>Amount<input type="number" name="amount" step="any" min="0.000001" required defaultValue={recipe.ingredients[+linked].baseGramsOrMl ?? ''}/></label>
+          <label>Amount<input type="number" name="amount" max="10000000" step="any" min="0.000001" required defaultValue={recipe.ingredients[+linked].baseGramsOrMl ?? ''}/></label>
           <label>Unit<input name="unit" required maxLength={24} defaultValue={recipe.ingredients[+linked].unit}/></label>
         </div>}
       </>}
@@ -81,7 +81,7 @@ function Ingredients({recipe,update,busy,servings,onServings}:Editor & Pick<Prop
         .then(result => {
           if (active) setScaled(result.ingredients.map(item => ({...item,baseGramsOrMl:item.scaledAmount})));
         })
-        .catch(() => { if (active) setScaleError('Showing the browser calculation. Strands scaling is unavailable.'); });
+        .catch(() => { if (active) setScaleError('Showing a local estimate. Check the original quantities.'); });
     }
     return () => {active=false;};
   }, [recipe.id,recipe.revision,servings,base]);
@@ -117,7 +117,7 @@ function Ingredients({recipe,update,busy,servings,onServings}:Editor & Pick<Prop
           {Array.from({length:40},(_,i)=><option key={i} value={i+1}>{i+1}{i+1===base?' (original)':''}</option>)}</select></div>
       <p>Check the ingredient list against the original steps. Only measured amounts scale.</p>
       {!recipe.ingredients.length && <p>No recognised ingredients yet. Add your own using Edit ingredients.</p>}
-      {servings!==base && <small aria-live="polite">{scaleError || (scaled ? 'Scaled with AWS Strands · '+base+' to '+servings+' servings' : 'Scaling…')}</small>}
+      {servings!==base && <small aria-live="polite">{scaleError || (scaled ? (browserOnly?'Scaled on this device · ':'Scaled with AWS Strands · ')+base+' to '+servings+' servings' : 'Scaling…')}</small>}
       <ul>{(scaled ?? recipe.ingredients).map((i,n) => <li className="line row" key={n}>{i.name}<strong>{quantity(i,scaled ? 1 : servings/base)}</strong></li>)}</ul>
     </>}
   </section>;
@@ -213,8 +213,8 @@ export function WorkspaceView({recipe,step,onStep,servings,onServings,go,update,
       <div className="tabs">{['Cook','Ingredients','Transcript'].map(v => <button key={v} aria-pressed={tab===v} onClick={() => setTab(v)}>{v}</button>)}</div>
     </div>
     <details className="ledger">
-      <summary>AWS Strands · {recipe.stages.length} {recipe.stages.length===1?"step":"steps"} · {recipe.cues.length} {recipe.cues.length===1?"cue":"cues"} · {recipe.cues.filter(c=>c.status==='family-verified').length} confirmed</summary>
-      <p>Strands SDK {status.strandsVersion} · {status.storage} · Analysis at save time</p>
+      <summary>{browserOnly?'Recipe notes':'AWS Strands'} · {recipe.stages.length} {recipe.stages.length===1?"step":"steps"} · {recipe.cues.length} {recipe.cues.length===1?"cue":"cues"} · {recipe.cues.filter(c=>c.status==='family-verified').length} confirmed</summary>
+      {browserOnly?<p>Phrase matching and serving calculations run in your browser.</p>:<p>Strands SDK {status.strandsVersion} · {status.storage} · Analysis at save time</p>}
       {recipe.trace.map(t=><p key={t.step}>{t.step} · {t.detail} · {t.latencyMs} ms</p>)}
       <p>Frames follow timestamps. Only the cook can confirm a quantity.</p>
     </details>
